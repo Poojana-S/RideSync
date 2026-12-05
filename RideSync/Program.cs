@@ -1,10 +1,13 @@
-﻿namespace RideSync
+﻿using RideSync.Main;
+
+namespace RideSync
 {
     internal class Program
     {
         static void Main(string[] args)
         {
-            Console.WriteLine("Hello, World!");
+            MainModule mainModule = new MainModule();
+            mainModule.Run();
         }
     }
 }

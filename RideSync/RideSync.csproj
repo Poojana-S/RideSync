@@ -13,7 +13,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Main\" />
     <Folder Include="Database\" />
   </ItemGroup>
 
