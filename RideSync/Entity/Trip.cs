@@ -13,6 +13,9 @@ namespace RideSync.Entity
         private DateTime? _matchedAt;
         private string _status;
         private decimal? _fare;
+        private decimal? _pickupLatitude;
+        private decimal? _pickupLongitude;
+        private string _cancelReason;
 
         public int TripId
         {
@@ -98,6 +101,42 @@ namespace RideSync.Entity
             }
         }
 
+        public decimal? PickupLatitude
+        {
+            get
+            {
+                return _pickupLatitude;
+            }
+            set
+            {
+                _pickupLatitude = value;
+            }
+        }
+
+        public decimal? PickupLongitude
+        {
+            get
+            {
+                return _pickupLongitude;
+            }
+            set
+            {
+                _pickupLongitude = value;
+            }
+        }
+
+        public string CancelReason
+        {
+            get
+            {
+                return _cancelReason;
+            }
+            set
+            {
+                _cancelReason = value;
+            }
+        }
+
         public Trip()
         {
             _tripId = 0;
@@ -107,6 +146,9 @@ namespace RideSync.Entity
             _matchedAt = null;
             _status = "Requested";
             _fare = null;
+            _pickupLatitude = null;
+            _pickupLongitude = null;
+            _cancelReason = string.Empty;
         }
 
         public Trip(int tripId, int riderId, int? driverId, DateTime requestedAt, DateTime? matchedAt, string status, decimal? fare)
