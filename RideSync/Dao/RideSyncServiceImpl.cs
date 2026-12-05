@@ -96,6 +96,7 @@ namespace RideSync.Dao
 
             string sql = """
                 INSERT INTO Trips(RiderId, PickupLatitude, PickupLongitude, Status)
+                OUTPUT INSERTED.TripId
                 VALUES (@RiderId, @Latitude, @Longitude, 'Requested')
                 """;
 
@@ -336,6 +337,7 @@ namespace RideSync.Dao
                 int driverId;
                 using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                 {
+                    command.Parameters.AddWithValue("@Fare", fare);
                     command.Parameters.AddWithValue("@TripId", tripId);
                     object result = command.ExecuteScalar();
                     if (result == null || result == DBNull.Value)
