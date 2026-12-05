@@ -256,7 +256,7 @@ namespace RideSync.Dao
         {
             if(tripId <= 0 || driverId <= 0)
             {
-                throw new ArgumentException("Invalid Trip ID or Driver ID.")
+                throw new ArgumentException("Invalid Trip ID or Driver ID.");
             }
 
             using SqlConnection connection = DBConnection.GetConnection();
