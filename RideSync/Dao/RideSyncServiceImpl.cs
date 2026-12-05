@@ -254,7 +254,32 @@ namespace RideSync.Dao
 
         public void ConfirmMatch(int tripId, int driverId)
         {
+            if(tripId <= 0 || driverId <= 0)
+            {
+                throw new ArgumentException("Invalid Trip ID or Driver ID.")
+            }
 
+            using SqlConnection connection = DBConnection.GetConnection();
+
+            string sql = """
+                UPDATE Trips
+                SET Status = 'Confirmed'
+                WHERE TripId = @TripId
+                AND DriverId = @DriverId
+                AND Status = 'Matched'
+                """;
+            using SqlCommand command = new SqlCommand(sql, connection);
+
+            command.Parameters.AddWithValue("@TripId", tripId);
+            command.Parameters.AddWithValue("@DriverId", driverId);
+
+            connection.Open();
+
+            int rows = command.ExecuteNonQuery();
+            if (rows == 0)
+            {
+                throw new InvalidOperationException("Trip not found, driver mismatch, or trip is not in Matched status.");
+            }
         }
 
         public void StartTrip(int tripId)
