@@ -371,7 +371,82 @@ namespace RideSync.Dao
 
         public void CancelTrip(int tripId, string reason)
         {
+            if (tripId <= 0)
+            {
+                throw new ArgumentException("Invalid Trip Id");
+            }
 
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new ArgumentException("Cancellation reason is required.");
+            }
+
+            using SqlConnection connection = DBConnection.GetConnection();
+            connection.Open();
+            using SqlTransaction transaction = connection.BeginTransaction();
+            try
+            {
+                string sql = """
+                    SELECT DriverId
+                    FROM Trips
+                    WHERE TripId = @TripId
+                    AND Status IN ('Requested','Matched','Confirmed')
+                    """;
+                int? driverId = null;
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@TripId", tripId);
+                    object result = command.ExecuteScalar();
+                    if (result == null)
+                    {
+                        throw new InvalidOperationException("Trip not found or trip cannot be cancelled.");
+                    }
+
+                    if (result != DBNull.Value)
+                    {
+                        driverId = Convert.ToInt32(result);
+                    }
+                }
+
+                sql= """
+                    UPDATE Trips
+                    SET Status = 'Cancelled',
+                        CancelReason = @Reason
+                    WHERE TripId = @TripId
+                    AND Status IN ('Requested','Matched','Confirmed')
+                    """;
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@TripId", tripId);
+                    command.Parameters.AddWithValue("@Reason", reason);
+                    int rows = command.ExecuteNonQuery();
+                    if (rows == 0)
+                    {
+                        throw new InvalidOperationException("Trip cancellation failed.");
+                    }
+                }
+
+                if (driverId.HasValue)
+                {
+                    sql = """
+                        UPDATE Drivers
+                        SET Status = 'Online'
+                        WHERE DriverId = @DriverId
+                        AND Status = 'OnTrip'
+                        """;
+                    using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                    {
+                        command.Parameters.AddWithValue("@DriverId", driverId.Value);
+                        command.ExecuteNonQuery();
+                    }
+                }
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
     }
 }
