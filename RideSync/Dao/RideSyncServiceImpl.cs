@@ -111,7 +111,145 @@ namespace RideSync.Dao
 
         public int MatchDriver(int tripId)
         {
-            return 0;
+            if (tripId <= 0)
+            {
+                throw new ArgumentException("Invalid Trip ID");
+            }
+
+            using SqlConnection connection = DBConnection.GetConnection();
+            connection.Open();
+
+            using SqlTransaction transaction =
+                connection.BeginTransaction(System.Data.IsolationLevel.Serializable);
+
+            try
+            {
+                string sql = """
+                        SELECT PickupLatitude, PickupLongitude
+                        FROM Trips
+                        WHERE TripId = @TripId
+                        AND Status = 'Requested'
+                        """;
+
+                decimal latitude;
+                decimal longitude;
+                int driverId;
+
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@TripId", tripId);
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read())
+                        {
+                            throw new InvalidOperationException("Trip not found or trip is not in Requested status");
+                        }
+
+                        if (reader.IsDBNull(0) || reader.IsDBNull(1))
+                        {
+                            throw new InvalidOperationException("Pickup location is not available.");
+                        }
+
+                        latitude = reader.GetDecimal(0);
+                        longitude = reader.GetDecimal(1);
+                    }
+                }
+
+                sql = """
+                    SELECT TOP 1 D.DriverId
+                    FROM Drivers D
+                    WHERE D.Status = 'Online'
+                    AND EXISTS
+                    (
+                        SELECT 1
+                        FROM LocationPing LP
+                        WHERE LP.DriverId = D.DriverId
+                    )
+                    ORDER BY
+                        POWER(
+                            (
+                                SELECT TOP 1 LP.Latitude
+                                FROM LocationPing LP
+                                WHERE LP.DriverId = D.DriverId
+                                ORDER BY LP.RecordedAt DESC, LP.PingId DESC
+                            ) - @Latitude, 2
+                        )
+                        +
+                        POWER(
+                            (
+                                SELECT TOP 1 LP.Longitude
+                                FROM LocationPing LP
+                                WHERE LP.DriverId = D.DriverId
+                                ORDER BY LP.RecordedAt DESC, LP.PingId DESC
+                            ) - @Longitude, 2
+                        )
+                    """;
+
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@Latitude", latitude);
+                    command.Parameters.AddWithValue("@Longitude", longitude);
+
+                    object result = command.ExecuteScalar();
+
+                    if (result == null)
+                    {
+                        throw new NoDriversAvailableException();
+                    }
+
+                    driverId = Convert.ToInt32(result);
+                }
+
+                sql = """
+                    UPDATE Drivers
+                    SET Status = 'OnTrip'
+                    WHERE DriverId = @DriverId
+                    AND Status = 'Online'
+                    """;
+
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@DriverId", driverId);
+
+                    int rows = command.ExecuteNonQuery();
+
+                    if (rows == 0)
+                    {
+                        throw new InvalidOperationException("Driver is no longer available.");
+                    }
+                }
+
+                sql = """
+                    UPDATE Trips
+                    SET DriverId = @DriverId,
+                        MatchedAt = SYSDATETIME(),
+                        Status = 'Matched'
+                    WHERE TripId = @TripId
+                    AND Status = 'Requested'
+                    """;
+
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@DriverId", driverId);
+                    command.Parameters.AddWithValue("@TripId", tripId);
+
+                    int rows = command.ExecuteNonQuery();
+
+                    if (rows == 0)
+                    {
+                        throw new InvalidOperationException("Trip matching failed.");
+                    }
+                }
+
+                transaction.Commit();
+
+                return driverId;
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
 
         public void ConfirmMatch(int tripId, int driverId)
