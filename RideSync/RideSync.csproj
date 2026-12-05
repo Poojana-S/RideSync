@@ -9,15 +9,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Entity\" />
-    <Folder Include="Dao\" />
-    <Folder Include="Exceptions\" />
     <Folder Include="Main\" />
     <Folder Include="Database\" />
-    <Folder Include="Util\" />
   </ItemGroup>
 
 </Project>
