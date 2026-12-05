@@ -2,7 +2,7 @@
 
 namespace RideSync.Dao
 {
-    internal interface IRideSyncService
+    public interface IRideSyncService
     {
         void RegisterDriver(Driver driver);
 

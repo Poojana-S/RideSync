@@ -4,7 +4,7 @@ using System.Text;
 
 namespace RideSync.Entity
 {
-    internal class Driver
+    public class Driver
     {
         private int _driverId;
         private string _firstName;

@@ -1,45 +1,77 @@
-﻿using RideSync.Entity;
+﻿using Microsoft.Data.SqlClient;
+using RideSync.Entity;
+using RideSync.Util;
 
 namespace RideSync.Dao
 {
-    public class RideSyncServiceImpl
+    public class RideSyncServiceImpl : IRideSyncService
     {
-        void RegisterDriver(Driver driver)
+        public void RegisterDriver(Driver driver)
+        {
+            if (driver == null)
+            {
+                throw new ArgumentNullException(nameof(driver));
+            }
+
+            if(string.IsNullOrWhiteSpace(driver.FirstName) ||
+                (string.IsNullOrWhiteSpace(driver.LastName)))
+            {
+                throw new ArgumentException("Driver first name and last name are required.");
+            }
+
+            string status = string.IsNullOrWhiteSpace(driver.Status) ? "Offline" : driver.Status;
+
+            if(status != "Online" && status != "Offline" && status != "OnTrip")
+            {
+                throw new ArgumentException("Invalid driver status");
+            }
+
+            using SqlConnection connection = DBConnection.GetConnection();
+            string sql = """
+                Insert into Drivers(FirstName, LastName, VehicleId, Status)
+                values(@FirstName, @LastName, @VehicleId, @Status)
+                """;
+            using SqlCommand command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@FirstName", driver.FirstName);
+            command.Parameters.AddWithValue("@LastName", driver.LastName);
+            command.Parameters.AddWithValue("@VehicleId", 
+                driver.VehicleId.HasValue ? driver.VehicleId.Value : DBNull.Value);
+            command.Parameters.AddWithValue("@Status", status);
+            connection.Open();
+            command.ExecuteNonQuery();
+        }
+
+        public void UpdateDriverStatus(int driverId, string status)
         {
 
         }
 
-        void UpdateDriverStatus(int driverId, string status)
-        {
-
-        }
-
-        int RequestRide(int riderId, decimal lat, decimal lng)
+        public int RequestRide(int riderId, decimal lat, decimal lng)
         {
             return 0;
         }
 
-        int MatchDriver(int tripId)
+        public int MatchDriver(int tripId)
         {
             return 0;
         }
 
-        void ConfirmMatch(int tripId, int driverId)
+        public void ConfirmMatch(int tripId, int driverId)
         {
 
         }
 
-        void StartTrip(int tripId)
+        public void StartTrip(int tripId)
         {
 
         }
 
-        void CompleteTrip(int tripId, decimal fare)
+        public void CompleteTrip(int tripId, decimal fare)
         {
 
         }
 
-        void CancelTrip(int tripId, string reason)
+        public void CancelTrip(int tripId, string reason)
         {
 
         }
