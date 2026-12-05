@@ -309,7 +309,64 @@ namespace RideSync.Dao
 
         public void CompleteTrip(int tripId, decimal fare)
         {
+            if (tripId <= 0)
+            {
+                throw new ArgumentException("Invalid Trip Id");
+            }
 
+            if (fare < 0)
+            {
+                throw new ArgumentException("Fate cannot be negative");
+            }
+
+            using SqlConnection connection = DBConnection.GetConnection();
+
+            connection.Open();
+
+            using SqlTransaction transaction = connection.BeginTransaction();
+
+            try
+            {
+                string sql = """
+                    SELECT DriverId
+                    FROM Trips
+                    WHERE TripId = @TripId
+                    AND Status = 'InProgress'
+                    """;
+                int driverId;
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@TripId", tripId);
+                    object result = command.ExecuteScalar();
+                    if (result == null || result == DBNull.Value)
+                    {
+                        throw new InvalidOperationException("Trip not found or trip is npot in progress");
+                    }
+                    driverId = Convert.ToInt32(result);
+                }
+                sql = """
+                    UPDATE Trips
+                    SET Status = 'Completed',
+                        Fare = @Fare
+                    WHERE TripId = @TripId
+                    AND Status = 'InProgress'
+                    """;
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@DriverId", driverId);
+                    int rows = command.ExecuteNonQuery();
+                    if (rows == 0)
+                    {
+                        throw new InvalidOperationException("Driver status update failed.");
+                    }
+                }
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
 
         public void CancelTrip(int tripId, string reason)
