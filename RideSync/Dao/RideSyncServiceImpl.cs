@@ -1,5 +1,6 @@
 ﻿using Microsoft.Data.SqlClient;
 using RideSync.Entity;
+using RideSync.Exceptions;
 using RideSync.Util;
 
 namespace RideSync.Dao
@@ -43,7 +44,35 @@ namespace RideSync.Dao
 
         public void UpdateDriverStatus(int driverId, string status)
         {
+            if (driverId <= 0)
+            {
+                throw new ArgumentException("Invalid Driver ID");
+            }
 
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                throw new ArgumentException("Status cannot be empty");
+            }
+
+            if (status != "Online" && status != "Offline" && status != "OnTrip")
+            {
+                throw new ArgumentException("Invalid driver status");
+            }
+
+            using SqlConnection connection = DBConnection.GetConnection();
+            string sql = """
+                UPDATE Drivers SET Status = @Status WHERE DriverId = @DriverId
+                """;
+            using SqlCommand commmand = new SqlCommand(sql, connection);
+            commmand.Parameters.AddWithValue("@Status", status);
+            commmand.Parameters.AddWithValue("@DriverId", driverId);
+            connection.Open();
+
+            int rows = commmand.ExecuteNonQuery();
+            if (rows == 0)
+            {
+                throw new DriverNotFoundException("Driver not found.");
+            }
         }
 
         public int RequestRide(int riderId, decimal lat, decimal lng)
