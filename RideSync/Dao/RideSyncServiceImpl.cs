@@ -77,7 +77,36 @@ namespace RideSync.Dao
 
         public int RequestRide(int riderId, decimal lat, decimal lng)
         {
-            return 0;
+            if (riderId <= 0)
+            {
+                throw new ArgumentException("Invalid Rider Id.");
+            }
+
+            if(lat < -90 || lat > 90)
+            {
+                throw new ArgumentException("Invalid latitude");
+            }
+
+            if(lng< -180 || lng > 180)
+            {
+                throw new ArgumentException("Invalid longitude.");
+            }
+
+            using SqlConnection connection = DBConnection.GetConnection();
+
+            string sql = """
+                INSERT INTO Trips(RiderId, PickupLatitude, PickupLongitude, Status)
+                VALUES (@RiderId, @Latitude, @Longitude, 'Requested')
+                """;
+
+            using SqlCommand command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@RiderId", riderId);
+            command.Parameters.AddWithValue("@Latitude", lat);
+            command.Parameters.AddWithValue("@Longitude", lng);
+            connection.Open();
+
+            int tripId = Convert.ToInt32(command.ExecuteScalar());
+            return tripId;
         }
 
         public int MatchDriver(int tripId)

@@ -4,7 +4,7 @@ using System.Text;
 
 namespace RideSync.Entity
 {
-    internal class Trip
+    public class Trip
     {
         private int _tripId;
         private int _riderId;
