@@ -490,5 +490,38 @@ namespace RideSync.Dao
                                     string.Equals(d.Status,status,
                                     StringComparison.OrdinalIgnoreCase)).ToList();
         }
+
+        // Get trip counts for each zone - Analytics
+        public Dictionary<int, int> GetTripCountByZone(IEnumerable<Trip> trips, IEnumerable<Zone> zones)
+        {
+            if (trips == null)
+            {
+                throw new ArgumentNullException(nameof(trips));
+            }
+
+            if (zones == null)
+            {
+                throw new ArgumentNullException(nameof(zones));
+            }
+
+            var result = new Dictionary<int, int>();
+            foreach(Zone zone in zones)
+            {
+                if (zone == null)
+                {
+                    continue;
+                }
+                int count = trips.Count(trip =>
+                    trip != null &&
+                    trip.PickupLatitude.HasValue &&
+                    trip.PickupLongitude.HasValue &&
+                    zone.ContainsLocation(
+                        trip.PickupLatitude.Value,
+                        trip.PickupLongitude.Value
+                    ));
+                result[zone.ZoneId] = count;
+            }
+            return result;
+        }
     }
 }
