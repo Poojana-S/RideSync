@@ -5,7 +5,7 @@ using System.Text;
 
 namespace RideSync.Entity
 {
-    internal class Rating
+    public class Rating
     {
         private int _ratingId;
         private int _tripId;

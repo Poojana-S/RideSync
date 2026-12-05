@@ -337,7 +337,6 @@ namespace RideSync.Dao
                 int driverId;
                 using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                 {
-                    command.Parameters.AddWithValue("@Fare", fare);
                     command.Parameters.AddWithValue("@TripId", tripId);
                     object result = command.ExecuteScalar();
                     if (result == null || result == DBNull.Value)
@@ -355,11 +354,29 @@ namespace RideSync.Dao
                     """;
                 using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                 {
+                    command.Parameters.AddWithValue("@Fare", fare);
+                    command.Parameters.AddWithValue("@TripId", tripId);
+                    int rows = command.ExecuteNonQuery();
+                    if (rows == 0)
+                    {
+                        throw new InvalidOperationException("Trip completion failed.");
+                    }
+                }
+
+                sql = """
+                    UPDATE Drivers
+                    SET Status = 'Online'
+                    WHERE DriverId = @DriverId
+                    AND Status = 'OnTrip'
+                    """;
+
+                using (SqlCommand command = new SqlCommand(sql,connection, transaction))
+                {
                     command.Parameters.AddWithValue("@DriverId", driverId);
                     int rows = command.ExecuteNonQuery();
                     if (rows == 0)
                     {
-                        throw new InvalidOperationException("Driver status update failed.");
+                        throw new InvalidOperationException("Driver status update failed");
                     }
                 }
                 transaction.Commit();

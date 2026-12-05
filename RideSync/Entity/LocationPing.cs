@@ -4,7 +4,7 @@ using System.Text;
 
 namespace RideSync.Entity
 {
-    internal class LocationPing
+    public class LocationPing
     {
         private long _pingId;
         private int _driverId;

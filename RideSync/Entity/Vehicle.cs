@@ -4,7 +4,7 @@ using System.Text;
 
 namespace RideSync.Entity
 {
-    internal class Vehicle
+    public class Vehicle
     {
         private int _vehicleId;
         private string _plateNumber;
