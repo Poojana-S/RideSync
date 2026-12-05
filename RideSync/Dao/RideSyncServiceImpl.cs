@@ -284,7 +284,27 @@ namespace RideSync.Dao
 
         public void StartTrip(int tripId)
         {
+            if (tripId <= 0)
+            {
+                throw new ArgumentException("Invalid Trip Id.");
+            }
 
+            using SqlConnection connection = DBConnection.GetConnection();
+            string sql = """
+                UPDATE Trips
+                SET Status = 'InProgress'
+                WHERE TripId = @TripId
+                AND Status = 'Confirmed'
+                AND DriverId IS NOT NULL
+                """;
+            using SqlCommand command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@TripId", tripId);
+            connection.Open();
+            int rows = command.ExecuteNonQuery();
+            if (rows == 0)
+            {
+                throw new InvalidOperationException("Trip not found, no driver assigned, or trip is not in Confirmed status.");
+            }
         }
 
         public void CompleteTrip(int tripId, decimal fare)
