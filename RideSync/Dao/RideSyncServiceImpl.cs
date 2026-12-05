@@ -2,6 +2,11 @@
 using RideSync.Entity;
 using RideSync.Exceptions;
 using RideSync.Util;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
 
 namespace RideSync.Dao
 {
@@ -466,6 +471,24 @@ namespace RideSync.Dao
                 transaction.Rollback();
                 throw;
             }
+        }
+
+        // Get drivers filtered by their current status - Analytics
+        public List<Driver> GetDriverByStatus(IEnumerable<Driver> drivers, string status)
+        {
+            if(drivers == null)
+            {
+                throw new ArgumentException(nameof(drivers));
+            }
+
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                throw new ArgumentException("Status cannot be empty");
+            }
+
+            return drivers.Where(d => d != null &&
+                                    string.Equals(d.Status,status,
+                                    StringComparison.OrdinalIgnoreCase)).ToList();
         }
     }
 }

@@ -19,5 +19,7 @@ namespace RideSync.Dao
         void CompleteTrip(int tripId, decimal fare);
 
         void CancelTrip(int tripId, string reason);
+
+        List<Driver> GetDriverByStatus(IEnumerable<Driver> drivers, string status);
     }
 }
