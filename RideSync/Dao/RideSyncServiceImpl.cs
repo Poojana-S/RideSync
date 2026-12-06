@@ -19,7 +19,7 @@ namespace RideSync.Dao
                 throw new ArgumentNullException(nameof(driver));
             }
 
-            if(string.IsNullOrWhiteSpace(driver.FirstName) ||
+            if (string.IsNullOrWhiteSpace(driver.FirstName) ||
                 (string.IsNullOrWhiteSpace(driver.LastName)))
             {
                 throw new ArgumentException("Driver first name and last name are required.");
@@ -27,7 +27,7 @@ namespace RideSync.Dao
 
             string status = string.IsNullOrWhiteSpace(driver.Status) ? "Offline" : driver.Status;
 
-            if(status != "Online" && status != "Offline" && status != "OnTrip")
+            if (status != "Online" && status != "Offline" && status != "OnTrip")
             {
                 throw new ArgumentException("Invalid driver status");
             }
@@ -40,7 +40,7 @@ namespace RideSync.Dao
             using SqlCommand command = new SqlCommand(sql, connection);
             command.Parameters.AddWithValue("@FirstName", driver.FirstName);
             command.Parameters.AddWithValue("@LastName", driver.LastName);
-            command.Parameters.AddWithValue("@VehicleId", 
+            command.Parameters.AddWithValue("@VehicleId",
                 driver.VehicleId.HasValue ? driver.VehicleId.Value : DBNull.Value);
             command.Parameters.AddWithValue("@Status", status);
             connection.Open();
@@ -87,12 +87,12 @@ namespace RideSync.Dao
                 throw new ArgumentException("Invalid Rider Id.");
             }
 
-            if(lat < -90 || lat > 90)
+            if (lat < -90 || lat > 90)
             {
                 throw new ArgumentException("Invalid latitude");
             }
 
-            if(lng< -180 || lng > 180)
+            if (lng < -180 || lng > 180)
             {
                 throw new ArgumentException("Invalid longitude.");
             }
@@ -260,7 +260,7 @@ namespace RideSync.Dao
 
         public void ConfirmMatch(int tripId, int driverId)
         {
-            if(tripId <= 0 || driverId <= 0)
+            if (tripId <= 0 || driverId <= 0)
             {
                 throw new ArgumentException("Invalid Trip ID or Driver ID.");
             }
@@ -375,7 +375,7 @@ namespace RideSync.Dao
                     AND Status = 'OnTrip'
                     """;
 
-                using (SqlCommand command = new SqlCommand(sql,connection, transaction))
+                using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                 {
                     command.Parameters.AddWithValue("@DriverId", driverId);
                     int rows = command.ExecuteNonQuery();
@@ -432,7 +432,7 @@ namespace RideSync.Dao
                     }
                 }
 
-                sql= """
+                sql = """
                     UPDATE Trips
                     SET Status = 'Cancelled',
                         CancelReason = @Reason
@@ -476,7 +476,7 @@ namespace RideSync.Dao
         // Get drivers filtered by their current status - Analytics
         public List<Driver> GetDriverByStatus(IEnumerable<Driver> drivers, string status)
         {
-            if(drivers == null)
+            if (drivers == null)
             {
                 throw new ArgumentException(nameof(drivers));
             }
@@ -487,7 +487,7 @@ namespace RideSync.Dao
             }
 
             return drivers.Where(d => d != null &&
-                                    string.Equals(d.Status,status,
+                                    string.Equals(d.Status, status,
                                     StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
@@ -505,7 +505,7 @@ namespace RideSync.Dao
             }
 
             var result = new Dictionary<int, int>();
-            foreach(Zone zone in zones)
+            foreach (Zone zone in zones)
             {
                 if (zone == null)
                 {
@@ -523,5 +523,92 @@ namespace RideSync.Dao
             }
             return result;
         }
+
+        // Find drivers whose latest location ping is stale - Analytics
+        public List<Driver> GetStaleDrivers(IEnumerable<Driver> drivers, IEnumerable<LocationPing> locationPings, TimeSpan staleAfter)
+        {
+            if (drivers == null)
+            {
+                throw new ArgumentException(nameof(drivers));
+            }
+
+            if (locationPings == null)
+            {
+                throw new ArgumentNullException(nameof(locationPings));
+            }
+
+            if (staleAfter < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException("Stale duration cannot be negative");
+            }
+
+            DateTime cutoffTime = DateTime.Now - staleAfter;
+
+            var latestPings = locationPings.Where(p => p != null)
+                .GroupBy(p => p.DriverId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Max(p => p.RecordedAt));
+
+            return drivers.Where(
+                driver => driver != null && (!latestPings.ContainsKey(driver.DriverId) ||
+                latestPings[driver.DriverId] < cutoffTime)).ToList();
+        }
+
+        // Find zones with the lowest online driver supply - Analytics
+        public List<(Zone Zone, int OnlineDriverCount)> GetLowSupplyZone(List<Zone> zones, List<Driver> drivers, IEnumerable<LocationPing> locationPings, int topN)
+        {
+            if (zones == null)
+            {
+                throw new ArgumentNullException(nameof(zones));
+            }
+
+            if (drivers == null)
+            {
+                throw new ArgumentNullException(nameof(drivers));
+            }
+
+            if (locationPings == null)
+            {
+                throw new ArgumentNullException(nameof(locationPings));
+            }
+
+            if (topN <= 0)
+            {
+                throw new ArgumentException("topN must be greater than 0");
+            }
+
+            var latestPings = locationPings.Where(p => p != null)
+                .GroupBy(p => p.DriverId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderByDescending(
+                        p => p.RecordedAt).First());
+
+            var onlineDrivers = drivers
+                .Where(d => d != null &&
+                        string.Equals(
+                            d.Status,
+                            "Online",
+                            StringComparison.OrdinalIgnoreCase)).ToList();
+
+            var result = zones
+                .Where(zone => zone != null)
+                .Select(zone =>
+                {
+                    int count = onlineDrivers.Count(driver =>
+                        latestPings.ContainsKey(driver.DriverId) &&
+                        zone.ContainsLocation(
+                                latestPings[driver.DriverId].Latitude,
+                                latestPings[driver.DriverId].Longitude
+                            ));
+                    return (Zone: zone, OnlineDriverCount: count);
+                })
+                .OrderBy(item => item.OnlineDriverCount)
+                .Take(topN)
+                .ToList();
+            return result;
+        }
+
     }
 }
