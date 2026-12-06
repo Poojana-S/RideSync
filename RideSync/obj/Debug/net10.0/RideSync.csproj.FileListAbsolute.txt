@@ -75,3 +75,4 @@ D:\Hexaware Technologies\Phase II Training\Incremental Capstone\RideSync\RideSyn
 D:\Hexaware Technologies\Phase II Training\Incremental Capstone\RideSync\RideSync\obj\Debug\net10.0\RideSync.pdb
 D:\Hexaware Technologies\Phase II Training\Incremental Capstone\RideSync\RideSync\obj\Debug\net10.0\RideSync.genruntimeconfig.cache
 D:\Hexaware Technologies\Phase II Training\Incremental Capstone\RideSync\RideSync\obj\Debug\net10.0\ref\RideSync.dll
+D:\Hexaware Technologies\Phase II Training\Incremental Capstone\RideSync\RideSync\bin\Debug\net10.0\appsettings.json

@@ -1519,6 +1519,8 @@
   "projectFileDependencyGroups": {
     "net10.0": [
       "Microsoft.Data.SqlClient >= 8.0.0",
+      "Microsoft.Extensions.Configuration >= 11.0.0",
+      "Microsoft.Extensions.Configuration.FileExtensions >= 11.0.0",
       "Microsoft.Extensions.Configuration.Json >= 11.0.0"
     ]
   },
@@ -1577,6 +1579,14 @@
           "Microsoft.Data.SqlClient": {
             "target": "Package",
             "version": "[8.0.0, )"
+          },
+          "Microsoft.Extensions.Configuration": {
+            "target": "Package",
+            "version": "[11.0.0, )"
+          },
+          "Microsoft.Extensions.Configuration.FileExtensions": {
+            "target": "Package",
+            "version": "[11.0.0, )"
           },
           "Microsoft.Extensions.Configuration.Json": {
             "target": "Package",
