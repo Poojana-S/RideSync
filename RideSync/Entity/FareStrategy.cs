@@ -1,5 +1,4 @@
-﻿using RideSync.Entity;
-
+﻿
 namespace RideSync.Entity
 {
     public abstract class FareStrategy
@@ -49,8 +48,9 @@ namespace RideSync.Entity
 }
 
 
+
 // OOPS concepts used:
-    //Abstraction: FareStrategy is an abstract class.
-    //Inheritance: Both pricing strategies inherit from FareStrategy.
-    //Polymorphism: Both classes implement CalculateFare() differently.
-    //Encapsulation: SurgeMultiplier accesses a private field.
+//Abstraction: FareStrategy is an abstract class.
+//Inheritance: Both pricing strategies inherit from FareStrategy.
+//Polymorphism: Both classes implement CalculateFare() differently.
+//Encapsulation: SurgeMultiplier accesses a private field.
