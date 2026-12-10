@@ -2,6 +2,8 @@
 using RideSync.Entity;
 using RideSync.Exceptions;
 using RideSync.Util;
+using System;
+using System.Collections.Generic;
 namespace RideSync.Dao
 {
     public class RideSyncServiceImpl : IRideSyncService
@@ -477,6 +479,52 @@ namespace RideSync.Dao
             }
 
             return matchingDrivers;
+        }
+
+        public Dictionary<int, int> GetTripCountByZone(List<Trip> trips,Func<decimal, decimal, Zone> zoneLookup)
+        {
+            if (trips == null)
+            {
+                throw new ArgumentNullException(nameof(trips));
+            }
+
+            if (zoneLookup == null)
+            {
+                throw new ArgumentNullException(nameof(zoneLookup));
+            }
+
+            Dictionary<int, int> zoneTripCounts =
+                new Dictionary<int, int>();
+
+            foreach (Trip trip in trips)
+            {
+                if (trip == null ||
+                    !trip.PickupLatitude.HasValue ||
+                    !trip.PickupLongitude.HasValue)
+                {
+                    continue;
+                }
+
+                Zone zone = zoneLookup(
+                    trip.PickupLatitude.Value,
+                    trip.PickupLongitude.Value);
+
+                if (zone == null)
+                {
+                    continue;
+                }
+
+                if (zoneTripCounts.ContainsKey(zone.ZoneId))
+                {
+                    zoneTripCounts[zone.ZoneId]++;
+                }
+                else
+                {
+                    zoneTripCounts.Add(zone.ZoneId, 1);
+                }
+            }
+
+            return zoneTripCounts;
         }
     }
 }

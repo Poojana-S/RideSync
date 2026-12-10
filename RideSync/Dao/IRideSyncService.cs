@@ -20,5 +20,9 @@ namespace RideSync.Dao
         void CompleteTrip(int tripId, decimal fare);
 
         void CancelTrip(int tripId, string reason);
+
+        List<Driver> GetDriversByStatus(List<Driver> drivers, string status);
+
+        Dictionary<int, int> GetTripCountByZone(List<Trip> trips, Func<decimal, decimal, Zone> zoneLookup);
     }
 }
