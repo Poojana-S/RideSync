@@ -27,5 +27,6 @@ namespace RideSync.Dao
 
         List<Driver> GetStaleDrivers(List<Driver> drivers,Func<int, DateTime?> lastPing,TimeSpan staleAfter);
 
+        List<Zone> GetLowSupplyZones(List<Zone> zones,List<Driver> drivers,Func<int, (decimal Latitude, decimal Longitude)?> lastLocation,int topN);
     }
 }

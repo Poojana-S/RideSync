@@ -567,5 +567,77 @@ namespace RideSync.Dao
 
             return staleDrivers;
         }
+        public List<Zone> GetLowSupplyZones(List<Zone> zones,List<Driver> drivers,Func<int, (decimal Latitude, decimal Longitude)?> lastLocation,int topN)
+        {
+            if (zones == null)
+            {
+                throw new ArgumentNullException(nameof(zones));
+            }
+
+            if (drivers == null)
+            {
+                throw new ArgumentNullException(nameof(drivers));
+            }
+
+            if (lastLocation == null)
+            {
+                throw new ArgumentNullException(nameof(lastLocation));
+            }
+
+            if (topN < 0)
+            {
+                throw new ArgumentException("topN cannot be negative.");
+            }
+
+            Dictionary<int, int> zoneSupply =
+                new Dictionary<int, int>();
+
+            foreach (Zone zone in zones)
+            {
+                if (zone != null && !zoneSupply.ContainsKey(zone.ZoneId))
+                {
+                    zoneSupply.Add(zone.ZoneId, 0);
+                }
+            }
+
+            foreach (Driver driver in drivers)
+            {
+                if (driver == null ||
+                    !string.Equals(
+                        driver.Status,
+                        "Online",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var location = lastLocation(driver.DriverId);
+
+                if (!location.HasValue)
+                {
+                    continue;
+                }
+
+                foreach (Zone zone in zones)
+                {
+                    if (zone != null &&
+                        zone.ContainsLocation(
+                            location.Value.Latitude,
+                            location.Value.Longitude))
+                    {
+                        zoneSupply[zone.ZoneId]++;
+                        break;
+                    }
+                }
+            }
+
+            return zones
+                .Where(zone => zone != null)
+                .GroupBy(zone => zone.ZoneId)
+                .OrderBy(group => zoneSupply[group.Key])
+                .Take(topN)
+                .Select(group => group.First())
+                .ToList();
+        }
     }
 }
