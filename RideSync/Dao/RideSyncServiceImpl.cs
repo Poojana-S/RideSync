@@ -526,5 +526,46 @@ namespace RideSync.Dao
 
             return zoneTripCounts;
         }
+
+        public List<Driver> GetStaleDrivers(List<Driver> drivers,Func<int, DateTime?> lastPing,TimeSpan staleAfter)
+        {
+            if (drivers == null)
+            {
+                throw new ArgumentNullException(nameof(drivers));
+            }
+
+            if (lastPing == null)
+            {
+                throw new ArgumentNullException(nameof(lastPing));
+            }
+
+            if (staleAfter < TimeSpan.Zero)
+            {
+                throw new ArgumentException(
+                    "Stale duration cannot be negative.");
+            }
+
+            List<Driver> staleDrivers = new List<Driver>();
+
+            DateTime currentTime = DateTime.Now;
+
+            foreach (Driver driver in drivers)
+            {
+                if (driver == null)
+                {
+                    continue;
+                }
+
+                DateTime? lastPingTime = lastPing(driver.DriverId);
+
+                if (!lastPingTime.HasValue ||
+                    currentTime - lastPingTime.Value >= staleAfter)
+                {
+                    staleDrivers.Add(driver);
+                }
+            }
+
+            return staleDrivers;
+        }
     }
 }

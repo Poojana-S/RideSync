@@ -24,5 +24,8 @@ namespace RideSync.Dao
         List<Driver> GetDriversByStatus(List<Driver> drivers, string status);
 
         Dictionary<int, int> GetTripCountByZone(List<Trip> trips, Func<decimal, decimal, Zone> zoneLookup);
+
+        List<Driver> GetStaleDrivers(List<Driver> drivers,Func<int, DateTime?> lastPing,TimeSpan staleAfter);
+
     }
 }
