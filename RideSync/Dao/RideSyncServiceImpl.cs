@@ -4,6 +4,8 @@ using RideSync.Exceptions;
 using RideSync.Util;
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 namespace RideSync.Dao
 {
     public class RideSyncServiceImpl : IRideSyncService
@@ -567,6 +569,7 @@ namespace RideSync.Dao
 
             return staleDrivers;
         }
+
         public List<Zone> GetLowSupplyZones(List<Zone> zones,List<Driver> drivers,Func<int, (decimal Latitude, decimal Longitude)?> lastLocation,int topN)
         {
             if (zones == null)
@@ -639,5 +642,103 @@ namespace RideSync.Dao
                 .Select(group => group.First())
                 .ToList();
         }
+
+
+        public async Task RunGpsSimulationAsync(
+            CancellationToken cancellationToken)
+        {
+            Random random = Random.Shared;
+
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                using SqlConnection gpsConnection =
+                    new SqlConnection(PropertyUtil.GetPropertyString());
+
+                await gpsConnection.OpenAsync(cancellationToken);
+
+                List<LocationPing> driverLocations =
+                    new List<LocationPing>();
+
+                string selectSql = """
+                    SELECT D.DriverId, LP.Latitude, LP.Longitude
+                    FROM Drivers D
+                    OUTER APPLY
+                    (
+                        SELECT TOP 1 Latitude, Longitude
+                        FROM LocationPing
+                        WHERE DriverId = D.DriverId
+                        ORDER BY RecordedAt DESC, PingId DESC
+                    ) LP
+                    WHERE D.Status = 'Online'
+                    AND LP.Latitude IS NOT NULL
+                    """;
+
+                using (SqlCommand command =
+                    new SqlCommand(selectSql, gpsConnection))
+                {
+                    using SqlDataReader reader =
+                        await command.ExecuteReaderAsync(cancellationToken);
+
+                    while (await reader.ReadAsync(cancellationToken))
+                    {
+                        driverLocations.Add(new LocationPing
+                        {
+                            DriverId = reader.GetInt32(0),
+                            Latitude = reader.GetDecimal(1),
+                            Longitude = reader.GetDecimal(2),
+                            RecordedAt = DateTime.Now
+                        });
+                    }
+                }
+
+                foreach (LocationPing location in driverLocations)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    // Generate small random movements
+                    decimal latitudeChange =
+                        random.Next(-5, 6) / 100000m;
+
+                    decimal longitudeChange =
+                        random.Next(-5, 6) / 100000m;
+
+                    decimal newLatitude = Math.Clamp(
+                        location.Latitude + latitudeChange,
+                        -90m, 90m);
+
+                    decimal newLongitude = Math.Clamp(
+                        location.Longitude + longitudeChange,
+                        -180m, 180m);
+
+                    string insertSql = """
+                        INSERT INTO LocationPing
+                        (DriverId, Latitude, Longitude)
+                        VALUES
+                        (@DriverId, @Latitude, @Longitude)
+                        """;
+
+                    using SqlCommand insertCommand =
+                        new SqlCommand(insertSql, gpsConnection);
+
+                    insertCommand.Parameters.AddWithValue(
+                        "@DriverId", location.DriverId);
+
+                    insertCommand.Parameters.AddWithValue(
+                        "@Latitude", newLatitude);
+
+                    insertCommand.Parameters.AddWithValue(
+                        "@Longitude", newLongitude);
+
+                    await insertCommand.ExecuteNonQueryAsync(
+                        cancellationToken);
+                }
+
+                // Wait for a random interval between 2 and 3 seconds
+                int delay = random.Next(2000, 3001);
+
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
+
     }
 }
