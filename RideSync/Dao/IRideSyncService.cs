@@ -1,4 +1,5 @@
-﻿using RideSync.Entity;
+﻿
+using RideSync.Entity;
 
 namespace RideSync.Dao
 {
@@ -19,13 +20,5 @@ namespace RideSync.Dao
         void CompleteTrip(int tripId, decimal fare);
 
         void CancelTrip(int tripId, string reason);
-
-        List<Driver> GetDriverByStatus(IEnumerable<Driver> drivers, string status);
-
-        Dictionary<int, int> GetTripCountByZone(IEnumerable<Trip> trips, IEnumerable<Zone> zones);
-
-        List<Driver> GetStaleDrivers(IEnumerable<Driver> drivers, IEnumerable<LocationPing> locationPings, TimeSpan staleAfter);
-
-        List<(Zone Zone, int OnlineDriverCount)> GetLowSupplyZone(List<Zone> zones, List<Driver> drivers, IEnumerable<LocationPing> locationPings, int topN);
     }
 }

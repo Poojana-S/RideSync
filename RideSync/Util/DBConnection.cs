@@ -1,17 +1,19 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿
 using Microsoft.Data.SqlClient;
 
 namespace RideSync.Util
 {
     internal class DBConnection
     {
+        private static SqlConnection connection;
+
         public static SqlConnection GetConnection()
         {
-            string connectionString = PropertyUtil.GetPropertyString();
-
-            SqlConnection connection = new SqlConnection(connectionString);
+            if (connection == null)
+            {
+                string connectionString = PropertyUtil.GetPropertyString();
+                connection = new SqlConnection(connectionString);
+            }
 
             return connection;
         }
