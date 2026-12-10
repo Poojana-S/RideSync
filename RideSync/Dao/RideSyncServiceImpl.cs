@@ -451,5 +451,32 @@ namespace RideSync.Dao
             }
         }
 
+        // In - Memory Analytics
+        public List<Driver> GetDriversByStatus(List<Driver> drivers, string status)
+        {
+            List<Driver> matchingDrivers = new List<Driver>();
+
+            if (drivers == null)
+            {
+                throw new ArgumentNullException(nameof(drivers));
+            }
+
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                throw new ArgumentException("Status cannot be empty.");
+            }
+
+            foreach (Driver driver in drivers)
+            {
+                if (driver != null &&
+                    string.Equals(driver.Status, status,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    matchingDrivers.Add(driver);
+                }
+            }
+
+            return matchingDrivers;
+        }
     }
 }
