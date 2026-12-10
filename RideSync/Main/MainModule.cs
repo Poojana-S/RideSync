@@ -1,9 +1,6 @@
-﻿
-using System;
-using System.Collections.Generic;
-using RideSync.Dao;
-using RideSync.Entity;
+﻿using RideSync.Entity;
 using RideSync.Exceptions;
+using RideSync.Service;
 
 namespace RideSync.Main
 {
@@ -15,7 +12,7 @@ namespace RideSync.Main
         public MainModule()
         {
             _service = new RideSyncServiceImpl();
-            _analytics = new RideSyncAnalytics();
+            _analytics = new RideSyncAnalyticsImpl();
         }
 
         public void Run()

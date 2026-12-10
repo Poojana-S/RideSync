@@ -3,7 +3,7 @@ using RideSync.Entity;
 
 namespace RideSync.Dao
 {
-    public interface IRideSyncService
+    public interface IRideSyncDao
     {
         void RegisterDriver(Driver driver);
 

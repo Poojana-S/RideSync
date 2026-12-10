@@ -4,11 +4,11 @@ using RideSync.Exceptions;
 using RideSync.Util;
 namespace RideSync.Dao
 {
-    public class RideSyncServiceImpl : IRideSyncService
+    public class RideSyncDaoImpl : IRideSyncDao
     {
         private static SqlConnection connection;
 
-        public RideSyncServiceImpl()
+        public RideSyncDaoImpl()
         {
             connection = DBConnection.GetConnection();
         }

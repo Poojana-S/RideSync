@@ -1,9 +1,9 @@
 ﻿using RideSync.Entity;
 using System.Linq;
 
-namespace RideSync.Dao
+namespace RideSync.Service
 {
-    public class RideSyncAnalytics : IRideSyncAnalytics
+    public class RideSyncAnalyticsImpl : IRideSyncAnalytics
     {
         // In - Memory Analytics
         public List<Driver> GetDriversByStatus(List<Driver> drivers, string status)

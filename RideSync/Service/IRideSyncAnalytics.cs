@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using RideSync.Entity;
 
-namespace RideSync.Dao
+namespace RideSync.Service
 {
     public interface IRideSyncAnalytics
     {
