@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RideSync.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3bfe763051041d811ce9824d11978c6c96c57b25")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+41addb0f27879a835b506d79a4eec15968df425f")]
 [assembly: System.Reflection.AssemblyProductAttribute("RideSync.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RideSync.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
