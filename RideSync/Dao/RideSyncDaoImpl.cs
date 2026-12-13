@@ -1,4 +1,6 @@
-﻿using Microsoft.Data.SqlClient;
+using System.Collections.Concurrent;
+using System.Text;
+using Microsoft.Data.SqlClient;
 using RideSync.Entity;
 using RideSync.Exceptions;
 using RideSync.Util;
@@ -6,7 +8,11 @@ namespace RideSync.Dao
 {
     public class RideSyncDaoImpl : IRideSyncDao
     {
-        private static SqlConnection connection;
+        private static SqlConnection connection = null!;
+        private static readonly ConcurrentDictionary<int, (decimal Latitude, decimal Longitude)> _tripPickupLocations =
+            new ConcurrentDictionary<int, (decimal Latitude, decimal Longitude)>();
+        private const double SearchRadiusKm = 10.0;
+
         public RideSyncDaoImpl()
         {
             connection = DBConnection.GetConnection();
@@ -14,20 +20,7 @@ namespace RideSync.Dao
 
         public void RegisterDriver(Driver driver)
         {
-            if (driver == null)
-            {
-                throw new ArgumentNullException(nameof(driver));
-            }
-            if (string.IsNullOrWhiteSpace(driver.FirstName) ||
-                string.IsNullOrWhiteSpace(driver.LastName))
-            {
-                throw new ArgumentException("Driver first name and last name are required.");
-            }
             string status = string.IsNullOrWhiteSpace(driver.Status) ? "Offline" : driver.Status;
-            if (status != "Online" && status != "Offline" && status != "OnTrip")
-            {
-                throw new ArgumentException("Invalid driver status");
-            }
             string sql = """
                 INSERT INTO Drivers(FirstName, LastName, VehicleId, Status)
                 VALUES(@FirstName, @LastName, @VehicleId, @Status)
@@ -45,9 +38,16 @@ namespace RideSync.Dao
                 command.Parameters.AddWithValue("@Status", status);
                 command.ExecuteNonQuery();
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while registering driver.", ex);
+            }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 
@@ -70,32 +70,45 @@ namespace RideSync.Dao
                     throw new DriverNotFoundException("Driver not found.");
                 }
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while updating driver status.", ex);
+            }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 
         public int RequestRide(int riderId, decimal lat, decimal lng)
         {
             string sql = """
-                INSERT INTO Trips(RiderId, PickupLatitude, PickupLongitude, Status)
+                INSERT INTO Trips(RiderId, Status)
                 OUTPUT INSERTED.TripId
-                VALUES (@RiderId, @Latitude, @Longitude, 'Requested')
+                VALUES (@RiderId, 'Requested')
                 """;
             try
             {
                 connection.Open();
                 using SqlCommand command = new SqlCommand(sql, connection);
                 command.Parameters.AddWithValue("@RiderId", riderId);
-                command.Parameters.AddWithValue("@Latitude", lat);
-                command.Parameters.AddWithValue("@Longitude", lng);
                 int tripId = Convert.ToInt32(command.ExecuteScalar());
+                _tripPickupLocations[tripId] = (lat, lng);
                 return tripId;
+            }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while requesting ride.", ex);
             }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 
@@ -110,7 +123,7 @@ namespace RideSync.Dao
                 try
                 {
                     string sql = """
-                        SELECT PickupLatitude, PickupLongitude
+                        SELECT 1
                         FROM Trips
                         WHERE TripId = @TripId
                         AND Status = 'Requested'
@@ -121,58 +134,63 @@ namespace RideSync.Dao
                     using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                     {
                         command.Parameters.AddWithValue("@TripId", tripId);
-                        using (SqlDataReader reader = command.ExecuteReader())
+                        object? exists = command.ExecuteScalar();
+                        if (exists == null || exists == DBNull.Value)
                         {
-                            if (!reader.Read())
-                            {
-                                throw new InvalidOperationException("Trip not found or trip is not in Requested status");
-                            }
-                            if (reader.IsDBNull(0) || reader.IsDBNull(1))
-                            {
-                                throw new InvalidOperationException("Pickup location is not available.");
-                            }
-                            latitude = reader.GetDecimal(0);
-                            longitude = reader.GetDecimal(1);
+                            throw new InvalidOperationException("Trip not found or trip is not in Requested status");
                         }
                     }
+                    if (!_tripPickupLocations.TryGetValue(tripId, out (decimal Latitude, decimal Longitude) pickup))
+                    {
+                        throw new InvalidOperationException("Pickup location is not available.");
+                    }
+                    latitude = pickup.Latitude;
+                    longitude = pickup.Longitude;
 
                     sql = """
                         SELECT TOP 1 D.DriverId
-                        FROM Drivers D
-                        WHERE D.Status = 'Online'
-                        AND EXISTS
+                        FROM Drivers D WITH (UPDLOCK, ROWLOCK)
+                        CROSS APPLY
                         (
-                            SELECT 1
+                            SELECT TOP 1 LP.Latitude, LP.Longitude
                             FROM LocationPing LP
                             WHERE LP.DriverId = D.DriverId
-                        )
+                            ORDER BY LP.RecordedAt DESC, LP.PingId DESC
+                        ) LP
+                        WHERE D.Status = 'Online'
+                        AND (
+                            6371.0 * 2.0 * ATN2(
+                                SQRT(
+                                    POWER(SIN(RADIANS(CAST(LP.Latitude AS FLOAT) - CAST(@Latitude AS FLOAT)) / 2.0), 2) +
+                                    COS(RADIANS(CAST(@Latitude AS FLOAT))) * COS(RADIANS(CAST(LP.Latitude AS FLOAT))) *
+                                    POWER(SIN(RADIANS(CAST(LP.Longitude AS FLOAT) - CAST(@Longitude AS FLOAT)) / 2.0), 2)
+                                ),
+                                SQRT(
+                                    CASE WHEN 1.0 - (
+                                        POWER(SIN(RADIANS(CAST(LP.Latitude AS FLOAT) - CAST(@Latitude AS FLOAT)) / 2.0), 2) +
+                                        COS(RADIANS(CAST(@Latitude AS FLOAT))) * COS(RADIANS(CAST(LP.Latitude AS FLOAT))) *
+                                        POWER(SIN(RADIANS(CAST(LP.Longitude AS FLOAT) - CAST(@Longitude AS FLOAT)) / 2.0), 2)
+                                    ) < 0.0 THEN 0.0 ELSE 1.0 - (
+                                        POWER(SIN(RADIANS(CAST(LP.Latitude AS FLOAT) - CAST(@Latitude AS FLOAT)) / 2.0), 2) +
+                                        COS(RADIANS(CAST(@Latitude AS FLOAT))) * COS(RADIANS(CAST(LP.Latitude AS FLOAT))) *
+                                        POWER(SIN(RADIANS(CAST(LP.Longitude AS FLOAT) - CAST(@Longitude AS FLOAT)) / 2.0), 2)
+                                    ) END
+                                )
+                            )
+                        ) <= @SearchRadiusKm
                         ORDER BY
-                            POWER(
-                                (
-                                    SELECT TOP 1 LP.Latitude
-                                    FROM LocationPing LP
-                                    WHERE LP.DriverId = D.DriverId
-                                    ORDER BY LP.RecordedAt DESC, LP.PingId DESC
-                                ) - @Latitude, 2
-                            )
-                            +
-                            POWER(
-                                (
-                                    SELECT TOP 1 LP.Longitude
-                                    FROM LocationPing LP
-                                    WHERE LP.DriverId = D.DriverId
-                                    ORDER BY LP.RecordedAt DESC, LP.PingId DESC
-                                ) - @Longitude, 2
-                            )
+                            POWER(CAST(LP.Latitude AS FLOAT) - CAST(@Latitude AS FLOAT), 2)
+                            + POWER(CAST(LP.Longitude AS FLOAT) - CAST(@Longitude AS FLOAT), 2)
                         """;
                     using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                     {
                         command.Parameters.AddWithValue("@Latitude", latitude);
                         command.Parameters.AddWithValue("@Longitude", longitude);
-                        object result = command.ExecuteScalar();
-                        if (result == null)
+                        command.Parameters.AddWithValue("@SearchRadiusKm", SearchRadiusKm);
+                        object? result = command.ExecuteScalar();
+                        if (result == null || result == DBNull.Value)
                         {
-                            throw new NoDriversAvailableException();
+                            throw new NoDriversAvailableException("No available driver found within the configured search radius.");
                         }
 
                         driverId = Convert.ToInt32(result);
@@ -219,9 +237,16 @@ namespace RideSync.Dao
                     throw;
                 }
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while matching driver.", ex);
+            }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 
@@ -246,9 +271,16 @@ namespace RideSync.Dao
                     throw new InvalidOperationException("Trip not found, driver mismatch, or trip is not in Matched status.");
                 }
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while confirming match.", ex);
+            }
             finally
             {
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
                     connection.Close();
+                }
             }
         }
 
@@ -272,9 +304,16 @@ namespace RideSync.Dao
                     throw new InvalidOperationException("Trip not found, no driver assigned, or trip is not in Confirmed status.");
                 }
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while starting trip.", ex);
+            }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 
@@ -299,7 +338,7 @@ namespace RideSync.Dao
                     {
                         command.Parameters.AddWithValue("@TripId", tripId);
                         command.Parameters.AddWithValue("@Fare", fare);
-                        object result = command.ExecuteScalar();
+                        object? result = command.ExecuteScalar();
                         if (result == null || result == DBNull.Value)
                         {
                             throw new InvalidOperationException("Trip not found or trip is not in progress.");
@@ -329,9 +368,16 @@ namespace RideSync.Dao
                     throw;
                 }
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while completing trip.", ex);
+            }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 
@@ -354,7 +400,7 @@ namespace RideSync.Dao
                     using (SqlCommand command = new SqlCommand(sql, connection, transaction))
                     {
                         command.Parameters.AddWithValue("@TripId", tripId);
-                        object result = command.ExecuteScalar();
+                        object? result = command.ExecuteScalar();
                         if (result == null)
                         {
                             throw new InvalidOperationException(
@@ -392,9 +438,195 @@ namespace RideSync.Dao
                     throw;
                 }
             }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while cancelling trip.", ex);
+            }
             finally
             {
-                connection.Close();
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
+            }
+        }
+
+        public void RecordLocationPingsBatch(List<LocationPing> pings)
+        {
+            if (pings == null || pings.Count == 0)
+            {
+                return;
+            }
+
+            const int maxBatchSize = 400;
+
+            try
+            {
+                connection.Open();
+                using SqlTransaction transaction = connection.BeginTransaction();
+                try
+                {
+                    for (int offset = 0; offset < pings.Count; offset += maxBatchSize)
+                    {
+                        int count = Math.Min(maxBatchSize, pings.Count - offset);
+                        StringBuilder sqlBuilder = new StringBuilder(
+                            "INSERT INTO LocationPing (DriverId, Latitude, Longitude, RecordedAt) VALUES ");
+                        using SqlCommand command = new SqlCommand();
+                        command.Connection = connection;
+                        command.Transaction = transaction;
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            LocationPing ping = pings[offset + i];
+                            if (i > 0)
+                            {
+                                sqlBuilder.Append(", ");
+                            }
+                            sqlBuilder.Append($"(@DriverId{i}, @Latitude{i}, @Longitude{i}, @RecordedAt{i})");
+                            command.Parameters.AddWithValue($"@DriverId{i}", ping.DriverId);
+                            command.Parameters.AddWithValue($"@Latitude{i}", ping.Latitude);
+                            command.Parameters.AddWithValue($"@Longitude{i}", ping.Longitude);
+                            command.Parameters.AddWithValue($"@RecordedAt{i}",
+                                ping.RecordedAt == DateTime.MinValue ? DateTime.Now : ping.RecordedAt);
+                        }
+
+                        command.CommandText = sqlBuilder.ToString();
+                        command.ExecuteNonQuery();
+                    }
+
+                    transaction.Commit();
+                }
+                catch
+                {
+                    transaction.Rollback();
+                    throw;
+                }
+            }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while recording location ping batch.", ex);
+            }
+            finally
+            {
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
+            }
+        }
+
+        public void ReassignTrip(int tripId, int newDriverId)
+        {
+            try
+            {
+                connection.Open();
+                using SqlTransaction transaction = connection.BeginTransaction(System.Data.IsolationLevel.Serializable);
+                try
+                {
+                    int? previousDriverId = null;
+                    string selectTripSql = """
+                        SELECT DriverId
+                        FROM Trips
+                        WHERE TripId = @TripId
+                        AND Status IN ('Requested', 'Matched', 'Confirmed')
+                        """;
+                    using (SqlCommand command = new SqlCommand(selectTripSql, connection, transaction))
+                    {
+                        command.Parameters.AddWithValue("@TripId", tripId);
+                        using SqlDataReader reader = command.ExecuteReader();
+                        if (!reader.Read())
+                        {
+                            throw new InvalidOperationException("Trip not found or cannot be reassigned.");
+                        }
+                        if (!reader.IsDBNull(0))
+                        {
+                            previousDriverId = reader.GetInt32(0);
+                        }
+                    }
+
+                    string? newDriverStatus = null;
+                    string selectDriverSql = """
+                        SELECT Status
+                        FROM Drivers WITH (UPDLOCK, ROWLOCK)
+                        WHERE DriverId = @DriverId
+                        """;
+                    using (SqlCommand command = new SqlCommand(selectDriverSql, connection, transaction))
+                    {
+                        command.Parameters.AddWithValue("@DriverId", newDriverId);
+                        object? result = command.ExecuteScalar();
+                        if (result == null || result == DBNull.Value)
+                        {
+                            throw new DriverNotFoundException($"Driver {newDriverId} not found.");
+                        }
+                        newDriverStatus = Convert.ToString(result);
+                    }
+
+                    if (!string.Equals(newDriverStatus, "Online", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NoDriversAvailableException($"Driver {newDriverId} is not available (Status: {newDriverStatus}).");
+                    }
+
+                    if (previousDriverId.HasValue && previousDriverId.Value != newDriverId)
+                    {
+                        string releaseSql = """
+                            UPDATE Drivers
+                            SET Status = 'Online'
+                            WHERE DriverId = @PreviousDriverId
+                            AND Status = 'OnTrip'
+                            """;
+                        using SqlCommand command = new SqlCommand(releaseSql, connection, transaction);
+                        command.Parameters.AddWithValue("@PreviousDriverId", previousDriverId.Value);
+                        command.ExecuteNonQuery();
+                    }
+
+                    string claimSql = """
+                        UPDATE Drivers
+                        SET Status = 'OnTrip'
+                        WHERE DriverId = @NewDriverId
+                        AND Status = 'Online'
+                        """;
+                    using (SqlCommand command = new SqlCommand(claimSql, connection, transaction))
+                    {
+                        command.Parameters.AddWithValue("@NewDriverId", newDriverId);
+                        int rows = command.ExecuteNonQuery();
+                        if (rows == 0)
+                        {
+                            throw new NoDriversAvailableException($"Driver {newDriverId} could not be claimed.");
+                        }
+                    }
+
+                    string updateTripSql = """
+                        UPDATE Trips
+                        SET DriverId = @NewDriverId,
+                            MatchedAt = SYSDATETIME(),
+                            Status = 'Matched'
+                        WHERE TripId = @TripId
+                        """;
+                    using (SqlCommand command = new SqlCommand(updateTripSql, connection, transaction))
+                    {
+                        command.Parameters.AddWithValue("@NewDriverId", newDriverId);
+                        command.Parameters.AddWithValue("@TripId", tripId);
+                        command.ExecuteNonQuery();
+                    }
+
+                    transaction.Commit();
+                }
+                catch
+                {
+                    transaction.Rollback();
+                    throw;
+                }
+            }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException("Database error while reassigning trip.", ex);
+            }
+            finally
+            {
+                if (connection.State != System.Data.ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
             }
         }
 

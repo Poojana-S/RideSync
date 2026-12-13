@@ -1,4 +1,4 @@
-﻿
+
 namespace RideSync.Entity
 {
     public abstract class FareStrategy
@@ -10,6 +10,10 @@ namespace RideSync.Entity
     {
         public override decimal CalculateFare(decimal baseFare)
         {
+            if (baseFare < 0)
+            {
+                throw new ArgumentException("Base fare cannot be negative.");
+            }
             return baseFare;
         }
     }
@@ -26,6 +30,10 @@ namespace RideSync.Entity
             }
             set
             {
+                if (value <= 0)
+                {
+                    throw new ArgumentException("Surge multiplier must be positive.");
+                }
                 _surgeMultiplier = value;
             }
         }
@@ -37,11 +45,15 @@ namespace RideSync.Entity
 
         public SurgeFareStrategy(decimal surgeMultiplier)
         {
-            _surgeMultiplier = surgeMultiplier;
+            SurgeMultiplier = surgeMultiplier;
         }
 
         public override decimal CalculateFare(decimal baseFare)
         {
+            if (baseFare < 0)
+            {
+                throw new ArgumentException("Base fare cannot be negative.");
+            }
             return baseFare * _surgeMultiplier;
         }
     }

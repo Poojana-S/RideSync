@@ -1,9 +1,9 @@
-﻿namespace RideSync.Entity
+namespace RideSync.Entity
 {
     public class Zone
     {
         private int _zoneId;
-        private string _zoneName;
+        private string _zoneName = string.Empty;
         private decimal _minLatitude;
         private decimal _maxLatitude;
         private decimal _minLongitude;
@@ -17,6 +17,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Zone ID cannot be negative.");
+                }
                 _zoneId = value;
             }
         }
@@ -29,6 +33,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("Zone name is required.");
+                }
                 _zoneName = value;
             }
         }
@@ -41,6 +49,10 @@
             }
             set
             {
+                if (value < -90m || value > 90m)
+                {
+                    throw new ArgumentException("Min latitude must be between -90 and 90.");
+                }
                 _minLatitude = value;
             }
         }
@@ -53,6 +65,10 @@
             }
             set
             {
+                if (value < -90m || value > 90m)
+                {
+                    throw new ArgumentException("Max latitude must be between -90 and 90.");
+                }
                 _maxLatitude = value;
             }
         }
@@ -65,6 +81,10 @@
             }
             set
             {
+                if (value < -180m || value > 180m)
+                {
+                    throw new ArgumentException("Min longitude must be between -180 and 180.");
+                }
                 _minLongitude = value;
             }
         }
@@ -77,6 +97,10 @@
             }
             set
             {
+                if (value < -180m || value > 180m)
+                {
+                    throw new ArgumentException("Max longitude must be between -180 and 180.");
+                }
                 _maxLongitude = value;
             }
         }
@@ -93,12 +117,20 @@
 
         public Zone(int zoneId, string zoneName, decimal minLatitude, decimal maxLatitude, decimal minLongitude, decimal maxLongitude)
         {
-            _zoneId = zoneId;
-            _zoneName = zoneName;
-            _minLatitude = minLatitude;
-            _maxLatitude = maxLatitude;
-            _minLongitude = minLongitude;
-            _maxLongitude = maxLongitude;
+            if (minLatitude > maxLatitude)
+            {
+                throw new ArgumentException("Min latitude cannot exceed max latitude.");
+            }
+            if (minLongitude > maxLongitude)
+            {
+                throw new ArgumentException("Min longitude cannot exceed max longitude.");
+            }
+            ZoneId = zoneId;
+            ZoneName = zoneName;
+            MinLatitude = minLatitude;
+            MaxLatitude = maxLatitude;
+            MinLongitude = minLongitude;
+            MaxLongitude = maxLongitude;
         }
 
         public bool ContainsLocation(decimal latitude, decimal longitude)

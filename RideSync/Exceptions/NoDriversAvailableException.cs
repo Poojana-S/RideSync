@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -12,6 +12,11 @@ namespace RideSync.Exceptions
         }
 
         public NoDriversAvailableException(string message) : base(message)
+        {
+
+        }
+
+        public NoDriversAvailableException(string message, Exception innerException) : base(message, innerException)
         {
 
         }

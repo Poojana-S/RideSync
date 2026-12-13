@@ -1,11 +1,11 @@
-﻿namespace RideSync.Entity
+namespace RideSync.Entity
 {
     public class Rider
     {
         private int _riderId;
-        private string _firstName;
-        private string _lastName;
-        private string _phone;
+        private string _firstName = string.Empty;
+        private string _lastName = string.Empty;
+        private string _phone = string.Empty;
 
         public int RiderId
         {
@@ -15,6 +15,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Rider ID cannot be negative.");
+                }
                 _riderId = value;
             }
         }
@@ -27,6 +31,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("First name is required.");
+                }
                 _firstName = value;
             }
         }
@@ -39,6 +47,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("Last name is required.");
+                }
                 _lastName = value;
             }
         }
@@ -51,6 +63,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("Phone number is required.");
+                }
                 _phone = value;
             }
         }
@@ -65,10 +81,10 @@
 
         public Rider(int riderId, string firstName, string lastName, string phone)
         {
-            _riderId = riderId;
-            _firstName = firstName;
-            _lastName = lastName;
-            _phone = phone;
+            RiderId = riderId;
+            FirstName = firstName;
+            LastName = lastName;
+            Phone = phone;
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using RideSync.Entity;
+using RideSync.Dao;
+using RideSync.Entity;
 using RideSync.Exceptions;
 using RideSync.Service;
 
@@ -8,14 +9,58 @@ namespace RideSync.Main
     {
         private readonly IRideSyncService _service;
         private readonly IRideSyncAnalytics _analytics;
+        private readonly RideSyncPipeline _pipeline;
+        private readonly RideSyncDaoImpl _dao;
 
         public MainModule()
         {
+            _dao = new RideSyncDaoImpl();
             _service = new RideSyncServiceImpl();
             _analytics = new RideSyncAnalyticsImpl();
+            _pipeline = new RideSyncPipeline(dao: _dao);
         }
 
         public void Run()
+        {
+            _pipeline.Start(simulatedDriverCount: 500, workerCount: 4, simulateTripTraffic: true);
+            bool appRunning = true;
+
+            while (appRunning)
+            {
+                Console.WriteLine("\n===== RideSyncApp =====");
+                Console.WriteLine("1. Live Dashboard");
+                Console.WriteLine("2. Menu");
+                Console.WriteLine("0. Exit");
+
+                Console.Write("Enter your choice: ");
+                string startChoice = Console.ReadLine() ?? string.Empty;
+
+                switch (startChoice)
+                {
+                    case "1":
+                        bool goToMenu = ShowLiveDashboard();
+                        appRunning = goToMenu && RunOperationsMenu();
+                        break;
+
+                    case "2":
+                        appRunning = RunOperationsMenu();
+                        break;
+
+                    case "0":
+                        appRunning = false;
+                        Console.WriteLine("Thank you...");
+                        break;
+
+                    default:
+                        Console.WriteLine("Invalid choice");
+                        break;
+                }
+            }
+
+            _pipeline.StopAsync().GetAwaiter().GetResult();
+        }
+
+        private bool RunOperationsMenu()
         {
             bool running = true;
 
@@ -32,10 +77,12 @@ namespace RideSync.Main
                 Console.WriteLine("8. Cancel Trip");
                 Console.WriteLine("9. Demonstrate Fare Polymorphism");
                 Console.WriteLine("10. Analytics");
+                Console.WriteLine("11. Manually Reassign Trip (Match Rejected)");
+                Console.WriteLine("12. Live Pipeline Dashboard");
                 Console.WriteLine("0. Exit");
 
                 Console.Write("Enter your choice: ");
-                string choice = Console.ReadLine();
+                string choice = Console.ReadLine() ?? string.Empty;
 
                 try
                 {
@@ -81,10 +128,21 @@ namespace RideSync.Main
                             RunAnalyticsMenu();
                             break;
 
+                        case "11":
+                            ManuallyReassignTrip();
+                            break;
+
+                        case "12":
+                            if (!ShowLiveDashboard())
+                            {
+                                return false;
+                            }
+                            break;
+
                         case "0":
                             running = false;
                             Console.WriteLine("Thank you...");
-                            break;
+                            return false;
 
                         default:
                             Console.WriteLine("Invalid choice");
@@ -104,6 +162,103 @@ namespace RideSync.Main
                     Console.WriteLine($"Error: {ex.Message}");
                 }
             }
+
+            return false;
+        }
+
+        private bool ShowLiveDashboard()
+        {
+            while (true)
+            {
+                Dictionary<int, int> supply = _pipeline.ComputeZoneSupplyAsync().GetAwaiter().GetResult();
+                Dictionary<int, int> pending = _pipeline.ComputePendingRequestsByZoneAsync().GetAwaiter().GetResult();
+                List<Trip> recentTrips = _pipeline.GetRecentTrips(5);
+
+                if (!Console.IsOutputRedirected)
+                {
+                    Console.Clear();
+                }
+
+                Console.WriteLine("===== RideSync Live Dispatch Dashboard =====");
+                Console.WriteLine($"Updated: {DateTime.Now:HH:mm:ss} | Matches Completed: {_pipeline.MatchesCompleted} | Avg Match Latency: {_pipeline.AverageMatchLatencyMs:F2} ms");
+                Console.WriteLine("\n--- Zone Supply & Pending Requests ---");
+                Console.WriteLine("Zone ID\tZone Name\t\tBounds (Lat / Lng)\t\tOnline Supply\tPending Requests");
+                foreach (Zone zone in _pipeline.Zones)
+                {
+                    int zoneSupply = supply.TryGetValue(zone.ZoneId, out int s) ? s : 0;
+                    int zonePending = pending.TryGetValue(zone.ZoneId, out int p) ? p : 0;
+                    string bounds = $"[{zone.MinLatitude:F2}-{zone.MaxLatitude:F2}, {zone.MinLongitude:F2}-{zone.MaxLongitude:F2}]";
+                    Console.WriteLine($"{zone.ZoneId}\t{zone.ZoneName,-20}\t{bounds,-28}\t{zoneSupply}\t\t{zonePending}");
+                }
+
+                Console.WriteLine("\n--- 5 Most Recently Requested Trips ---");
+                if (recentTrips.Count == 0)
+                {
+                    Console.WriteLine("No trips requested yet.");
+                }
+                else
+                {
+                    Console.WriteLine("Trip ID\tRider\tDriver\tStatus\t\tElapsed Wait");
+                    foreach (Trip trip in recentTrips)
+                    {
+                        TimeSpan waitTime = (trip.MatchedAt ?? DateTime.UtcNow) - trip.RequestedAt;
+                        string driverDisplay = trip.DriverId.HasValue ? trip.DriverId.Value.ToString() : "-";
+                        Console.WriteLine($"{trip.TripId}\t{trip.RiderId}\t{driverDisplay}\t{trip.Status,-12}\t{waitTime.TotalSeconds:F2}s");
+                    }
+                }
+
+                Console.WriteLine("\nPress [M] for Menu or [Q] to Quit...");
+
+                if (Console.IsInputRedirected)
+                {
+                    return true;
+                }
+
+                DateTime waitUntil = DateTime.UtcNow.AddSeconds(2);
+                while (DateTime.UtcNow < waitUntil)
+                {
+                    if (Console.KeyAvailable)
+                    {
+                        ConsoleKeyInfo key = Console.ReadKey(intercept: true);
+                        if (key.Key == ConsoleKey.Q)
+                        {
+                            Console.WriteLine("Thank you...");
+                            return false;
+                        }
+                        return true;
+                    }
+                    Thread.Sleep(100);
+                }
+            }
+        }
+
+        private void ManuallyReassignTrip()
+        {
+            Console.WriteLine("\n--- Manually Reassign Trip (Match Rejected) ---");
+            Console.WriteLine("1. Reassign Live Pipeline Trip");
+            Console.WriteLine("2. Reassign Database Trip");
+            Console.Write("Select target: ");
+            string mode = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter trip ID: ");
+            int tripId = ReadInt();
+
+            if (mode == "2")
+            {
+                Console.Write("Enter new driver ID: ");
+                int newDriverId = ReadInt();
+                _dao.ReassignTrip(tripId, newDriverId);
+                Console.WriteLine($"Database trip {tripId} reassigned to Driver {newDriverId}.");
+                return;
+            }
+
+            Console.Write("Enter new driver ID (or 0 for nearest available driver): ");
+            int preferredDriverId = ReadInt();
+            int assignedDriverId = _pipeline
+                .ReassignTripAsync(tripId, preferredDriverId == 0 ? (int?)null : preferredDriverId)
+                .GetAwaiter()
+                .GetResult();
+            Console.WriteLine($"Trip {tripId} reassigned successfully to Driver {assignedDriverId}.");
         }
 
         // CORE FUNCTIONALITIES
@@ -115,10 +270,10 @@ namespace RideSync.Main
             Driver driver = new Driver();
 
             Console.Write("Enter first name: ");
-            driver.FirstName = Console.ReadLine();
+            driver.FirstName = Console.ReadLine() ?? string.Empty;
 
             Console.Write("Enter last name: ");
-            driver.LastName = Console.ReadLine();
+            driver.LastName = Console.ReadLine() ?? string.Empty;
 
             Console.Write("Enter vehicle ID (or 0 if unavailable): ");
             int vehicleId = ReadInt();
@@ -139,7 +294,7 @@ namespace RideSync.Main
             int driverId = ReadInt();
 
             Console.Write("Enter status (Online / Offline / OnTrip): ");
-            string status = Console.ReadLine();
+            string status = Console.ReadLine() ?? string.Empty;
 
             _service.UpdateDriverStatus(driverId, status);
 
@@ -149,6 +304,11 @@ namespace RideSync.Main
         private void RequestRide()
         {
             Console.WriteLine("\n--- Request Ride ---");
+            Console.WriteLine("Active Zone Coordinates:");
+            foreach (Zone zone in _pipeline.Zones)
+            {
+                Console.WriteLine($"  {zone.ZoneName}: Lat {zone.MinLatitude:F2}..{zone.MaxLatitude:F2}, Lng {zone.MinLongitude:F2}..{zone.MaxLongitude:F2}");
+            }
 
             Console.Write("Enter rider ID: ");
             int riderId = ReadInt();
@@ -228,7 +388,7 @@ namespace RideSync.Main
             int tripId = ReadInt();
 
             Console.Write("Enter cancellation reason: ");
-            string reason = Console.ReadLine();
+            string reason = Console.ReadLine() ?? string.Empty;
 
             _service.CancelTrip(tripId, reason);
 
@@ -310,32 +470,33 @@ namespace RideSync.Main
                 new Trip
                 {
                     TripId = 1,
-                    RiderId = 101,
-                    PickupLatitude = 11,
-                    PickupLongitude = 71
+                    RiderId = 101
                 },
                 new Trip
                 {
                     TripId = 2,
-                    RiderId = 102,
-                    PickupLatitude = 21,
-                    PickupLongitude = 81
+                    RiderId = 102
                 },
                 new Trip
                 {
                     TripId = 3,
-                    RiderId = 103,
-                    PickupLatitude = 12,
-                    PickupLongitude = 72
+                    RiderId = 103
                 },
                 new Trip
                 {
                     TripId = 4,
-                    RiderId = 104,
-                    PickupLatitude = 22,
-                    PickupLongitude = 82
+                    RiderId = 104
                 }
             };
+
+            Dictionary<int, (decimal Latitude, decimal Longitude)> tripPickupLocations =
+                new Dictionary<int, (decimal, decimal)>
+                {
+                    { 1, (11, 71) },
+                    { 2, (21, 81) },
+                    { 3, (12, 72) },
+                    { 4, (22, 82) }
+                };
 
             // Sample last ping information
 
@@ -361,18 +522,23 @@ namespace RideSync.Main
 
             // Zone lookup function
 
-            Func<decimal, decimal, Zone> zoneLookup =
-                (latitude, longitude) =>
+            Func<Trip, Zone> zoneLookup =
+                trip =>
                 {
+                    if (trip == null || !tripPickupLocations.TryGetValue(trip.TripId, out var pickup))
+                    {
+                        return null!;
+                    }
+
                     foreach (Zone zone in zones)
                     {
-                        if (zone.ContainsLocation(latitude, longitude))
+                        if (zone.ContainsLocation(pickup.Latitude, pickup.Longitude))
                         {
                             return zone;
                         }
                     }
 
-                    return null;
+                    return null!;
                 };
 
             // Last ping lookup function
@@ -385,7 +551,7 @@ namespace RideSync.Main
                         return lastPingTimes[driverId];
                     }
 
-                    return null;
+                    return null!;
                 };
 
             // Last location lookup function
@@ -398,7 +564,7 @@ namespace RideSync.Main
                         return locations[driverId];
                     }
 
-                    return null;
+                    return null!;
                 };
 
             while (running)
@@ -411,7 +577,7 @@ namespace RideSync.Main
                 Console.WriteLine("0. Back to Main Menu");
 
                 Console.Write("Enter your choice: ");
-                string choice = Console.ReadLine();
+                string choice = Console.ReadLine() ?? string.Empty;
 
                 try
                 {
@@ -456,7 +622,7 @@ namespace RideSync.Main
             Console.WriteLine("\n--- Get Drivers By Status ---");
 
             Console.Write("Enter driver status (Online / Offline / OnTrip): ");
-            string status = Console.ReadLine();
+            string status = Console.ReadLine() ?? string.Empty;
 
             List<Driver> matchingDrivers =
                 _analytics.GetDriversByStatus(drivers, status);
@@ -483,7 +649,7 @@ namespace RideSync.Main
 
         private void GetTripCountByZone(
             List<Trip> trips,
-            Func<decimal, decimal, Zone> zoneLookup)
+            Func<Trip, Zone> zoneLookup)
         {
             Console.WriteLine("\n--- Get Trip Count By Zone ---");
 

@@ -1,12 +1,12 @@
-﻿namespace RideSync.Entity
+namespace RideSync.Entity
 {
     public class Driver
     {
         private int _driverId;
-        private string _firstName;
-        private string _lastName;
+        private string _firstName = string.Empty;
+        private string _lastName = string.Empty;
         private int? _vehicleId;
-        private string _status;
+        private string _status = "Offline";
 
         public int DriverId
         {
@@ -16,6 +16,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Driver ID cannot be negative.");
+                }
                 _driverId = value;
             }
         }
@@ -28,6 +32,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("First name is required.");
+                }
                 _firstName = value;
             }
         }
@@ -40,6 +48,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("Last name is required.");
+                }
                 _lastName = value;
             }
         }
@@ -52,6 +64,10 @@
             }
             set
             {
+                if (value.HasValue && value.Value <= 0)
+                {
+                    throw new ArgumentException("Vehicle ID must be positive.");
+                }
                 _vehicleId = value;
             }
         }
@@ -64,6 +80,10 @@
             }
             set
             {
+                if (value != "Online" && value != "Offline" && value != "OnTrip")
+                {
+                    throw new ArgumentException("Invalid driver status. Allowed values: Online, Offline, OnTrip.");
+                }
                 _status = value;
             }
         }
@@ -79,11 +99,11 @@
 
         public Driver(int driverId, string firstName, string lastName, int? vehicleId, string status)
         {
-            _driverId = driverId;
-            _firstName = firstName;
-            _lastName = lastName;
-            _vehicleId = vehicleId;
-            _status = status;
+            DriverId = driverId;
+            FirstName = firstName;
+            LastName = lastName;
+            VehicleId = vehicleId;
+            Status = status;
         }
     }
 }

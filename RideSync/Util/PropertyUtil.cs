@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace RideSync.Util
 {
@@ -11,7 +11,7 @@ namespace RideSync.Util
                 .AddJsonFile("appsettings.json")
                 .Build();
 
-            string connectionString = configuration.GetConnectionString("RideSyncDB");
+            string? connectionString = configuration.GetConnectionString("RideSyncDB");
             if (string.IsNullOrWhiteSpace(connectionString))
             {
                 throw new Exception("Connection String is not found");
@@ -19,6 +19,5 @@ namespace RideSync.Util
             return connectionString;
         }
     }
-
 
 }

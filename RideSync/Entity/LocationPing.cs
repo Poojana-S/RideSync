@@ -1,4 +1,4 @@
-﻿namespace RideSync.Entity
+namespace RideSync.Entity
 {
     public class LocationPing
     {
@@ -16,6 +16,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Ping ID cannot be negative.");
+                }
                 _pingId = value;
             }
         }
@@ -28,6 +32,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Driver ID cannot be negative.");
+                }
                 _driverId = value;
             }
         }
@@ -40,6 +48,10 @@
             }
             set
             {
+                if (value < -90m || value > 90m)
+                {
+                    throw new ArgumentException("Latitude must be between -90 and 90.");
+                }
                 _latitude = value;
             }
         }
@@ -52,6 +64,10 @@
             }
             set
             {
+                if (value < -180m || value > 180m)
+                {
+                    throw new ArgumentException("Longitude must be between -180 and 180.");
+                }
                 _longitude = value;
             }
         }
@@ -79,11 +95,11 @@
 
         public LocationPing(long pingId, int driverId, decimal latitude, decimal longitude, DateTime recordedAt)
         {
-            _pingId = pingId;
-            _driverId = driverId;
-            _latitude = latitude;
-            _longitude = longitude;
-            _recordedAt = recordedAt;
+            PingId = pingId;
+            DriverId = driverId;
+            Latitude = latitude;
+            Longitude = longitude;
+            RecordedAt = recordedAt;
         }
     }
 }

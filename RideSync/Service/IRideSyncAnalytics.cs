@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using RideSync.Entity;
@@ -9,7 +9,7 @@ namespace RideSync.Service
     {
         List<Driver> GetDriversByStatus(List<Driver> drivers, string status);
 
-        Dictionary<int, int> GetTripCountByZone(List<Trip> trips,Func<decimal, decimal, Zone> zoneLookup);
+        Dictionary<int, int> GetTripCountByZone(List<Trip> trips, Func<Trip, Zone> zoneLookup);
 
         List<Driver> GetStaleDrivers(List<Driver> drivers,Func<int, DateTime?> lastPing,TimeSpan staleAfter);
 

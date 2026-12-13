@@ -1,4 +1,4 @@
-﻿using RideSync.Entity;
+using RideSync.Entity;
 using System.Linq;
 
 namespace RideSync.Service
@@ -33,7 +33,7 @@ namespace RideSync.Service
             return matchingDrivers;
         }
 
-        public Dictionary<int, int> GetTripCountByZone(List<Trip> trips, Func<decimal, decimal, Zone> zoneLookup)
+        public Dictionary<int, int> GetTripCountByZone(List<Trip> trips, Func<Trip, Zone> zoneLookup)
         {
             if (trips == null)
             {
@@ -50,16 +50,12 @@ namespace RideSync.Service
 
             foreach (Trip trip in trips)
             {
-                if (trip == null ||
-                    !trip.PickupLatitude.HasValue ||
-                    !trip.PickupLongitude.HasValue)
+                if (trip == null)
                 {
                     continue;
                 }
 
-                Zone zone = zoneLookup(
-                    trip.PickupLatitude.Value,
-                    trip.PickupLongitude.Value);
+                Zone zone = zoneLookup(trip);
 
                 if (zone == null)
                 {
@@ -99,8 +95,6 @@ namespace RideSync.Service
 
             List<Driver> staleDrivers = new List<Driver>();
 
-            DateTime currentTime = DateTime.Now;
-
             foreach (Driver driver in drivers)
             {
                 if (driver == null)
@@ -110,8 +104,17 @@ namespace RideSync.Service
 
                 DateTime? lastPingTime = lastPing(driver.DriverId);
 
-                if (!lastPingTime.HasValue ||
-                    currentTime - lastPingTime.Value >= staleAfter)
+                if (!lastPingTime.HasValue)
+                {
+                    staleDrivers.Add(driver);
+                    continue;
+                }
+
+                DateTime currentTime = lastPingTime.Value.Kind == DateTimeKind.Utc
+                    ? DateTime.UtcNow
+                    : DateTime.Now;
+
+                if (currentTime - lastPingTime.Value >= staleAfter)
                 {
                     staleDrivers.Add(driver);
                 }
@@ -188,6 +191,7 @@ namespace RideSync.Service
                 .Where(zone => zone != null)
                 .GroupBy(zone => zone.ZoneId)
                 .OrderBy(group => zoneSupply[group.Key])
+                .ThenBy(group => group.Key)
                 .Take(topN)
                 .Select(group => group.First())
                 .ToList();

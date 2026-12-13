@@ -1,10 +1,10 @@
-﻿namespace RideSync.Entity
+namespace RideSync.Entity
 {
     public class Vehicle
     {
         private int _vehicleId;
-        private string _plateNumber;
-        private string _model;
+        private string _plateNumber = string.Empty;
+        private string _model = string.Empty;
 
         public int VehicleId
         {
@@ -14,6 +14,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Vehicle ID cannot be negative.");
+                }
                 _vehicleId = value;
             }
         }
@@ -26,6 +30,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("Plate number is required.");
+                }
                 _plateNumber = value;
             }
         }
@@ -38,6 +46,10 @@
             }
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentException("Vehicle model is required.");
+                }
                 _model = value;
             }
         }
@@ -51,9 +63,9 @@
 
         public Vehicle(int vehicleId, string plateNumber, string model)
         {
-            _vehicleId = vehicleId;
-            _plateNumber = plateNumber;
-            _model = model;
+            VehicleId = vehicleId;
+            PlateNumber = plateNumber;
+            Model = model;
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using RideSync.Dao;
 using RideSync.Entity;
 using RideSync.Exceptions;
@@ -11,6 +11,11 @@ namespace RideSync.Service
         public RideSyncServiceImpl()
         {
             _dao = new RideSyncDaoImpl();
+        }
+
+        public RideSyncServiceImpl(IRideSyncDao dao)
+        {
+            _dao = dao ?? throw new ArgumentNullException(nameof(dao));
         }
 
         public void RegisterDriver(Driver driver)
@@ -82,6 +87,7 @@ namespace RideSync.Service
                 throw new ArgumentException("Invalid Trip ID or Driver ID.");
             }
             _dao.ConfirmMatch(tripId, driverId);
+            RideSyncPipeline.FanOutMatchNotificationsAsync(tripId, 0, driverId).GetAwaiter().GetResult();
         }
 
         public void StartTrip(int tripId)

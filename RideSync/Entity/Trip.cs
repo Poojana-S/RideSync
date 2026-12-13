@@ -1,4 +1,4 @@
-﻿namespace RideSync.Entity
+namespace RideSync.Entity
 {
     public class Trip
     {
@@ -7,11 +7,8 @@
         private int? _driverId;
         private DateTime _requestedAt;
         private DateTime? _matchedAt;
-        private string _status;
+        private string _status = "Requested";
         private decimal? _fare;
-        private decimal? _pickupLatitude;
-        private decimal? _pickupLongitude;
-        private string _cancelReason;
 
         public int TripId
         {
@@ -21,6 +18,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Trip ID cannot be negative.");
+                }
                 _tripId = value;
             }
         }
@@ -33,6 +34,10 @@
             }
             set
             {
+                if (value < 0)
+                {
+                    throw new ArgumentException("Rider ID cannot be negative.");
+                }
                 _riderId = value;
             }
         }
@@ -45,6 +50,10 @@
             }
             set
             {
+                if (value.HasValue && value.Value <= 0)
+                {
+                    throw new ArgumentException("Driver ID must be positive.");
+                }
                 _driverId = value;
             }
         }
@@ -81,6 +90,11 @@
             }
             set
             {
+                if (value != "Requested" && value != "Matched" && value != "Confirmed" &&
+                    value != "InProgress" && value != "Completed" && value != "Cancelled")
+                {
+                    throw new ArgumentException("Invalid trip status.");
+                }
                 _status = value;
             }
         }
@@ -93,43 +107,11 @@
             }
             set
             {
+                if (value.HasValue && value.Value < 0)
+                {
+                    throw new ArgumentException("Fare cannot be negative.");
+                }
                 _fare = value;
-            }
-        }
-
-        public decimal? PickupLatitude
-        {
-            get
-            {
-                return _pickupLatitude;
-            }
-            set
-            {
-                _pickupLatitude = value;
-            }
-        }
-
-        public decimal? PickupLongitude
-        {
-            get
-            {
-                return _pickupLongitude;
-            }
-            set
-            {
-                _pickupLongitude = value;
-            }
-        }
-
-        public string CancelReason
-        {
-            get
-            {
-                return _cancelReason;
-            }
-            set
-            {
-                _cancelReason = value;
             }
         }
 
@@ -137,25 +119,22 @@
         {
             _tripId = 0;
             _riderId = 0;
-            _driverId = 0;
+            _driverId = null;
             _requestedAt = DateTime.Now;
             _matchedAt = null;
             _status = "Requested";
             _fare = null;
-            _pickupLatitude = null;
-            _pickupLongitude = null;
-            _cancelReason = string.Empty;
         }
 
         public Trip(int tripId, int riderId, int? driverId, DateTime requestedAt, DateTime? matchedAt, string status, decimal? fare)
         {
-            _tripId = tripId;
-            _riderId = riderId;
-            _driverId = driverId;
-            _requestedAt = requestedAt;
-            _matchedAt = matchedAt;
-            _status = status;
-            _fare = fare;
+            TripId = tripId;
+            RiderId = riderId;
+            DriverId = driverId;
+            RequestedAt = requestedAt;
+            MatchedAt = matchedAt;
+            Status = status;
+            Fare = fare;
         }
     }
 }
