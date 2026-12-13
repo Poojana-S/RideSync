@@ -7,7 +7,6 @@ namespace RideSync.Dao
     public class RideSyncDaoImpl : IRideSyncDao
     {
         private static SqlConnection connection;
-
         public RideSyncDaoImpl()
         {
             connection = DBConnection.GetConnection();
@@ -54,18 +53,6 @@ namespace RideSync.Dao
 
         public void UpdateDriverStatus(int driverId, string status)
         {
-            if (driverId <= 0)
-            {
-                throw new ArgumentException("Invalid Driver ID");
-            }
-            if (string.IsNullOrWhiteSpace(status))
-            {
-                throw new ArgumentException("Status cannot be empty");
-            }
-            if (status != "Online" && status != "Offline" && status != "OnTrip")
-            {
-                throw new ArgumentException("Invalid driver status");
-            }
             string sql = """
                 UPDATE Drivers
                 SET Status = @Status
@@ -91,18 +78,6 @@ namespace RideSync.Dao
 
         public int RequestRide(int riderId, decimal lat, decimal lng)
         {
-            if (riderId <= 0)
-            {
-                throw new ArgumentException("Invalid Rider Id.");
-            }
-            if (lat < -90 || lat > 90)
-            {
-                throw new ArgumentException("Invalid latitude");
-            }
-            if (lng < -180 || lng > 180)
-            {
-                throw new ArgumentException("Invalid longitude.");
-            }
             string sql = """
                 INSERT INTO Trips(RiderId, PickupLatitude, PickupLongitude, Status)
                 OUTPUT INSERTED.TripId
@@ -126,10 +101,6 @@ namespace RideSync.Dao
 
         public int MatchDriver(int tripId)
         {
-            if (tripId <= 0)
-            {
-                throw new ArgumentException("Invalid Trip ID");
-            }
             try
             {
                 connection.Open();
@@ -256,10 +227,6 @@ namespace RideSync.Dao
 
         public void ConfirmMatch(int tripId, int driverId)
         {
-            if (tripId <= 0 || driverId <= 0)
-            {
-                throw new ArgumentException("Invalid Trip ID or Driver ID.");
-            }
             string sql = """
                 UPDATE Trips
                 SET Status = 'Confirmed'
@@ -287,10 +254,6 @@ namespace RideSync.Dao
 
         public void StartTrip(int tripId)
         {
-            if (tripId <= 0)
-            {
-                throw new ArgumentException("Invalid Trip Id.");
-            }
             string sql = """
                 UPDATE Trips
                 SET Status = 'InProgress'
@@ -317,14 +280,6 @@ namespace RideSync.Dao
 
         public void CompleteTrip(int tripId, decimal fare)
         {
-            if (tripId <= 0)
-            {
-                throw new ArgumentException("Invalid Trip ID.");
-            }
-            if (fare < 0)
-            {
-                throw new ArgumentException("Fare cannot be negative.");
-            }
             try
             {
                 connection.Open();
@@ -382,14 +337,6 @@ namespace RideSync.Dao
 
         public void CancelTrip(int tripId, string reason)
         {
-            if (tripId <= 0)
-            {
-                throw new ArgumentException("Invalid Trip Id");
-            }
-            if (string.IsNullOrWhiteSpace(reason))
-            {
-                throw new ArgumentException("Cancellation reason is required.");
-            }
             try
             {
                 connection.Open();
