@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="RideSync.Tests/RideSync.Tests.csproj" />
+  <Project Path="RideSync/RideSync.csproj" />
+</Solution>

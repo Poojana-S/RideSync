@@ -1,4 +1,4 @@
-﻿
+
 using RideSync.Entity;
 
 namespace RideSync.Dao
@@ -13,6 +13,10 @@ namespace RideSync.Dao
 
         int MatchDriver(int tripId);
 
+        void MatchDriver(int tripId, int driverId);
+
+        List<Driver> GetAvailableDriversInRegion(decimal lat, decimal lng);
+
         void ConfirmMatch(int tripId, int driverId);
 
         void StartTrip(int tripId);
@@ -20,5 +24,37 @@ namespace RideSync.Dao
         void CompleteTrip(int tripId, decimal fare);
 
         void CancelTrip(int tripId, string reason);
+
+        List<Rider> GetAllRiders();
+
+        List<Driver> GetAllDrivers();
+
+        Driver GetDriverById(int driverId);
+
+        List<Trip> GetAllTrips();
+
+        int CreateRider(Rider rider);
+
+        Rider GetRiderById(int riderId);
+
+        void UpdateRider(Rider rider);
+
+        void DeleteRider(int riderId);
+
+        void DeleteDriver(int driverId);
+
+        Task<List<Rider>> GetRequestedRidersAsync();
+
+        Task<List<Driver>> GetOnlineDriversAsync();
+
+        int CreateVehicle(Vehicle vehicle);
+
+        List<Vehicle> GetAllVehicles();
+
+        Vehicle GetVehicleById(int vehicleId);
+
+        void UpdateVehicle(Vehicle vehicle);
+
+        void DeleteVehicle(int vehicleId);
     }
 }

@@ -1,0 +1,15 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio cache & user settings
+.vs/
+*.user
+*.suo
+
+# Logs & temp files
+*.log
+*.tmp
+
+# Uncomment below if appsettings.json has secret database passwords
+# appsettings.json

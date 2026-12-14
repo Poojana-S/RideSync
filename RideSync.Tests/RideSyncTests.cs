@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using NUnit.Framework;
 using RideSync.Entity;
 using RideSync.Exceptions;
@@ -14,12 +13,13 @@ namespace RideSync.Tests
         public void TC01_MatchDriver_AvailableDriverNearby_MatchesSuccessfully()
         {
             // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.01m, 76.01m, DateTime.UtcNow, "Online");
-            int tripId = pipeline.RequestRide(101, 11.015m, 76.015m);
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Online");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+            int tripId = service.RequestRide(101, 11.015m, 76.015m);
 
             // Act
-            int matchedDriverId = pipeline.MatchDriver(tripId);
+            int matchedDriverId = service.MatchDriver(tripId);
 
             // Assert
             Assert.That(matchedDriverId, Is.EqualTo(1));
@@ -30,12 +30,12 @@ namespace RideSync.Tests
         public void TC02_MatchDriver_NoDriverInsideSearchRadius_ThrowsNoDriversAvailableException()
         {
             // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.01m, 76.01m, DateTime.UtcNow, "Online");
-            int tripId = pipeline.RequestRide(101, 20.00m, 100.00m);
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+            int tripId = service.RequestRide(101, 20.00m, 100.00m);
 
             // Act
-            Action act = () => pipeline.MatchDriver(tripId);
+            Action act = () => service.MatchDriver(tripId);
 
             // Assert
             Assert.That(act, Throws.TypeOf<NoDriversAvailableException>().With.Message.Contains("search radius"));
@@ -46,34 +46,16 @@ namespace RideSync.Tests
         public void MatchDriver_ValidDriverInsideRadius_DoesNotThrowNoDriversAvailableException()
         {
             // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.02m, 76.02m, DateTime.UtcNow, "Online");
-            int tripId = pipeline.RequestRide(101, 11.021m, 76.021m);
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Online");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+            int tripId = service.RequestRide(101, 11.021m, 76.021m);
 
             // Act
-            Action act = () => pipeline.MatchDriver(tripId);
+            Action act = () => service.MatchDriver(tripId);
 
             // Assert
             Assert.That(act, Throws.Nothing);
-        }
-
-        // TC03: Staleness - A driver sends no ping for 60 seconds
-        [Test]
-        public void TC03_SweepStaleDrivers_DriverNoPingFor60Seconds_MarksDriverOffline()
-        {
-            // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            DateTime now = DateTime.UtcNow;
-            pipeline.UpdateDriverPingAndStatus(1, 11.01m, 76.01m, now.AddSeconds(-60), "Online");
-
-            // Act
-            int markedOffline = pipeline.SweepStaleDrivers(now);
-            int tripId = pipeline.RequestRide(101, 11.01m, 76.01m);
-            Action matchAct = () => pipeline.MatchDriver(tripId);
-
-            // Assert
-            Assert.That(markedOffline, Is.EqualTo(1));
-            Assert.That(matchAct, Throws.TypeOf<NoDriversAvailableException>());
         }
 
         // TC04: Exceptions - Update the status of an unknown driver ID (asserts type and message together)
@@ -106,50 +88,6 @@ namespace RideSync.Tests
             // Assert
             Assert.That(act, Throws.Nothing);
             Assert.That(mockDao.Drivers[1].Status, Is.EqualTo("Online"));
-        }
-
-        // TC05: Concurrency - Two simultaneous match requests for the same last nearby driver
-        [Test]
-        public async Task TC05_MatchDriver_TwoSimultaneousRequestsForLastDriver_OnlyOneClaimSucceeds()
-        {
-            // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.01m, 76.01m, DateTime.UtcNow, "Online");
-            int trip1 = pipeline.RequestRide(101, 11.01m, 76.01m);
-            int trip2 = pipeline.RequestRide(102, 11.01m, 76.01m);
-            int successes = 0;
-            int noDriverFailures = 0;
-
-            // Act
-            Task t1 = Task.Run(() =>
-            {
-                try
-                {
-                    pipeline.MatchDriver(trip1);
-                    Interlocked.Increment(ref successes);
-                }
-                catch (NoDriversAvailableException)
-                {
-                    Interlocked.Increment(ref noDriverFailures);
-                }
-            });
-            Task t2 = Task.Run(() =>
-            {
-                try
-                {
-                    pipeline.MatchDriver(trip2);
-                    Interlocked.Increment(ref successes);
-                }
-                catch (NoDriversAvailableException)
-                {
-                    Interlocked.Increment(ref noDriverFailures);
-                }
-            });
-            await Task.WhenAll(t1, t2);
-
-            // Assert
-            Assert.That(successes, Is.EqualTo(1));
-            Assert.That(noDriverFailures, Is.EqualTo(1));
         }
 
         // TC06: Polymorphism - Price a mixed batch of trips with StandardFareStrategy and SurgeFareStrategy
@@ -297,34 +235,6 @@ namespace RideSync.Tests
             Assert.That(mockDao.CallLog, Does.Contain(nameof(IRideSyncService.CancelTrip)));
         }
 
-        // TC10: Latency - Run 200 concurrent ride requests against 500 simulated online drivers
-        [Test]
-        public async Task TC10_Pipeline_200ConcurrentRequestsAgainst500Drivers_ConfirmsAllWithin3Seconds()
-        {
-            // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.InitializeSimulatedDrivers(500);
-            List<Task<int>> matchTasks = new List<Task<int>>(200);
-            Stopwatch stopwatch = Stopwatch.StartNew();
-
-            // Act
-            for (int i = 1; i <= 200; i++)
-            {
-                decimal lat = 11.00m + (i % 4) * 0.03m;
-                decimal lng = 76.00m + (i % 4) * 0.03m;
-                int riderId = i;
-                matchTasks.Add(pipeline.RequestAndConfirmRideAsync(riderId, lat, lng));
-            }
-            int[] assignedDriverIds = await Task.WhenAll(matchTasks);
-            stopwatch.Stop();
-
-            // Assert
-            Assert.That(assignedDriverIds.Length, Is.EqualTo(200));
-            Assert.That(assignedDriverIds.Distinct().Count(), Is.EqualTo(200));
-            Assert.That(pipeline.MatchesCompleted, Is.EqualTo(200));
-            Assert.That(stopwatch.Elapsed.TotalSeconds, Is.LessThan(3.0));
-        }
-
         [Test]
         public void RegisterDriver_ValidDriver_CallsDaoAndStoresDriver()
         {
@@ -466,60 +376,6 @@ namespace RideSync.Tests
             Assert.That(empty, Is.Empty);
         }
 
-        [Test]
-        public async Task ComputeZoneSupplyAsync_MultipleZones_AggregatesConcurrently()
-        {
-            // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.00m, 76.00m, DateTime.UtcNow, "Online");
-            pipeline.UpdateDriverPingAndStatus(2, 11.00m, 76.10m, DateTime.UtcNow, "Online");
-            pipeline.UpdateDriverPingAndStatus(3, 11.10m, 76.00m, DateTime.UtcNow, "Offline");
-
-            // Act
-            Dictionary<int, int> supply = await pipeline.ComputeZoneSupplyAsync();
-
-            // Assert
-            Assert.That(supply[1], Is.EqualTo(1));
-            Assert.That(supply[2], Is.EqualTo(1));
-            Assert.That(supply[3], Is.EqualTo(0));
-            Assert.That(supply[4], Is.EqualTo(0));
-        }
-
-        [Test]
-        public async Task ConfirmMatchAsync_ValidMatch_RecordsMetricsAndFanOutNotifications()
-        {
-            // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.00m, 76.00m, DateTime.UtcNow, "Online");
-            int tripId = pipeline.RequestRide(10, 11.00m, 76.00m);
-            int driverId = pipeline.MatchDriver(tripId);
-
-            // Act
-            await pipeline.ConfirmMatchAsync(tripId, driverId);
-
-            // Assert
-            Assert.That(pipeline.MatchesCompleted, Is.EqualTo(1));
-            Assert.That(pipeline.NotificationCount, Is.EqualTo(2));
-        }
-
-        [Test]
-        public async Task ReassignTripAsync_MatchRejected_ReleasesPreviousDriverAndClaimsNewDriver()
-        {
-            // Arrange
-            using RideSyncPipeline pipeline = new RideSyncPipeline();
-            pipeline.UpdateDriverPingAndStatus(1, 11.00m, 76.00m, DateTime.UtcNow, "Online");
-            pipeline.UpdateDriverPingAndStatus(2, 11.01m, 76.01m, DateTime.UtcNow, "Online");
-            int tripId = pipeline.RequestRide(10, 11.00m, 76.00m);
-            int firstDriverId = pipeline.MatchDriver(tripId);
-
-            // Act
-            int reassignedDriverId = await pipeline.ReassignTripAsync(tripId);
-
-            // Assert
-            Assert.That(firstDriverId, Is.EqualTo(1));
-            Assert.That(reassignedDriverId, Is.EqualTo(2));
-        }
-
         [TestCase(0)]
         [TestCase(6)]
         public void Rating_InvalidStars_ThrowsArgumentException(int stars)
@@ -546,6 +402,265 @@ namespace RideSync.Tests
 
             // Assert
             Assert.That(act, Throws.TypeOf<ArgumentException>());
+        }
+
+        [Test]
+        public void GetAllRiders_ReturnsStoredRiders()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Riders[1] = new Rider(1, "Arun", "Kumar", "9876543210");
+            mockDao.Riders[2] = new Rider(2, "Priya", "Sharma", "9876543211");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            List<Rider> riders = service.GetAllRiders();
+
+            // Assert
+            Assert.That(riders, Has.Count.EqualTo(2));
+            Assert.That(riders[0].FirstName, Is.EqualTo("Arun"));
+            Assert.That(mockDao.CallLog, Does.Contain(nameof(IRideSyncService.GetAllRiders)));
+        }
+
+        [Test]
+        public void GetAllDrivers_ReturnsStoredDrivers()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Online");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            List<Driver> drivers = service.GetAllDrivers();
+
+            // Assert
+            Assert.That(drivers, Has.Count.EqualTo(1));
+            Assert.That(drivers[0].Status, Is.EqualTo("Online"));
+            Assert.That(mockDao.CallLog, Does.Contain(nameof(IRideSyncService.GetAllDrivers)));
+        }
+
+        [Test]
+        public void GetDriverById_ExistingDriver_ReturnsDriverDetails()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Online");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            Driver driver = service.GetDriverById(1);
+
+            // Assert
+            Assert.That(driver.DriverId, Is.EqualTo(1));
+            Assert.That(driver.FirstName, Is.EqualTo("Ramesh"));
+            Assert.That(driver.Status, Is.EqualTo("Online"));
+        }
+
+        [Test]
+        public void GetDriverById_UnknownDriver_ThrowsDriverNotFoundException()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            Action act = () => service.GetDriverById(999);
+
+            // Assert
+            Assert.That(act, Throws.TypeOf<DriverNotFoundException>().With.Message.EqualTo("Driver 999 not found."));
+        }
+
+        [Test]
+        public void GetDriverById_InvalidId_ThrowsArgumentException()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            Action act = () => service.GetDriverById(0);
+
+            // Assert
+            Assert.That(act, Throws.TypeOf<ArgumentException>());
+        }
+
+        [Test]
+        public void GetAllTrips_ReturnsStoredTrips()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Trips[1] = new Trip(1, 10, null, DateTime.UtcNow, null, "Requested", null);
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            List<Trip> trips = service.GetAllTrips();
+
+            // Assert
+            Assert.That(trips, Has.Count.EqualTo(1));
+            Assert.That(trips[0].Status, Is.EqualTo("Requested"));
+            Assert.That(mockDao.CallLog, Does.Contain(nameof(IRideSyncService.GetAllTrips)));
+        }
+
+        [Test]
+        public void ManageRider_CreateUpdateDelete_WorksEndToEnd()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act - Create
+            int riderId = service.CreateRider(new Rider(0, "Arun", "Kumar", "9876543210"));
+            Rider created = service.GetRiderById(riderId);
+
+            // Assert - Create
+            Assert.That(created.FirstName, Is.EqualTo("Arun"));
+            Assert.That(created.Phone, Is.EqualTo("9876543210"));
+
+            // Act - Update
+            service.UpdateRider(new Rider(riderId, "Arun", "Prakash", "9998887776"));
+            Rider updated = service.GetRiderById(riderId);
+
+            // Assert - Update
+            Assert.That(updated.LastName, Is.EqualTo("Prakash"));
+            Assert.That(updated.Phone, Is.EqualTo("9998887776"));
+
+            // Act - Delete
+            service.DeleteRider(riderId);
+
+            // Assert - Delete
+            Assert.That(mockDao.Riders.ContainsKey(riderId), Is.False);
+        }
+
+        [Test]
+        public void DeleteDriver_ExistingAndUnknown_BehavesAsExpected()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Offline");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            service.DeleteDriver(1);
+
+            // Assert
+            Assert.That(mockDao.Drivers.ContainsKey(1), Is.False);
+            Assert.That(() => service.DeleteDriver(999), Throws.TypeOf<DriverNotFoundException>());
+        }
+
+        [Test]
+        public async Task LiveDashboard_ConcurrentFetch_ReturnsOnlyRequestedRidersAndOnlineDrivers()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Riders[1] = new Rider(1, "Arun", "Kumar", "9876543210");
+            mockDao.Riders[2] = new Rider(2, "Priya", "Sharma", "9876543211");
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Online");
+            mockDao.Drivers[2] = new Driver(2, "Suresh", "Raj", 2, "Offline");
+            mockDao.Drivers[3] = new Driver(3, "Manoj", "Kumar", 3, "OnTrip");
+
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+            service.RequestRide(1, 11.01m, 76.01m);
+
+            // Act
+            Task<List<Rider>> ridersTask = service.GetRequestedRidersAsync();
+            Task<List<Driver>> driversTask = service.GetOnlineDriversAsync();
+            await Task.WhenAll(ridersTask, driversTask);
+
+            List<Rider> requestedRiders = await ridersTask;
+            List<Driver> onlineDrivers = await driversTask;
+
+            // Assert
+            Assert.That(requestedRiders, Has.Count.EqualTo(1));
+            Assert.That(requestedRiders[0].RiderId, Is.EqualTo(1));
+            Assert.That(onlineDrivers, Has.Count.EqualTo(1));
+            Assert.That(onlineDrivers[0].DriverId, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ManageVehicle_CreateUpdateDelete_WorksEndToEnd()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act - Create
+            int vehicleId = service.CreateVehicle(new Vehicle(0, "TN38XY1234", "Hyundai i20"));
+            Vehicle created = service.GetVehicleById(vehicleId);
+
+            // Assert - Create
+            Assert.That(created.PlateNumber, Is.EqualTo("TN38XY1234"));
+            Assert.That(created.Model, Is.EqualTo("Hyundai i20"));
+
+            // Act - GetAll & Update
+            List<Vehicle> all = service.GetAllVehicles();
+            service.UpdateVehicle(new Vehicle(vehicleId, "TN38XY9999", "Honda City"));
+            Vehicle updated = service.GetVehicleById(vehicleId);
+
+            // Assert - GetAll & Update
+            Assert.That(all, Has.Count.EqualTo(1));
+            Assert.That(updated.PlateNumber, Is.EqualTo("TN38XY9999"));
+            Assert.That(updated.Model, Is.EqualTo("Honda City"));
+
+            // Act - Delete
+            service.DeleteVehicle(vehicleId);
+
+            // Assert - Delete
+            Assert.That(mockDao.Vehicles.ContainsKey(vehicleId), Is.False);
+            Assert.That(() => service.GetVehicleById(vehicleId), Throws.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
+        public void RideMatchingWorkflow_RegionLookupSelectDriverConfirmAndStart_Succeeds()
+        {
+            // Arrange
+            MockRideSyncDao mockDao = new MockRideSyncDao();
+            mockDao.Drivers[1] = new Driver(1, "Ramesh", "Kumar", 1, "Online");
+            mockDao.Drivers[2] = new Driver(2, "Suresh", "Raj", 2, "Offline");
+            mockDao.Drivers[3] = new Driver(3, "Manoj", "Kumar", 3, "Online");
+            IRideSyncService service = new RideSyncServiceImpl(mockDao);
+
+            // Act
+            int tripId = service.RequestRide(101, 11.01m, 76.01m);
+            List<Driver> available = service.GetAvailableDriversInRegion(11.01m, 76.01m);
+            service.MatchDriver(tripId, available[1].DriverId);
+            service.ConfirmMatch(tripId, available[1].DriverId);
+            service.StartTrip(tripId);
+
+            // Assert
+            Assert.That(available.Select(d => d.DriverId), Is.EqualTo(new[] { 1, 3 }));
+            Assert.That(mockDao.Trips[tripId].DriverId, Is.EqualTo(3));
+            Assert.That(mockDao.Trips[tripId].Status, Is.EqualTo("InProgress"));
+            Assert.That(mockDao.Drivers[3].Status, Is.EqualTo("OnTrip"));
+        }
+
+        [Test]
+        public void CompleteTrip_AutoCalculatedFare_UsesStandardAndSurgeStrategies()
+        {
+            // Arrange - Standard (>= 3 online drivers)
+            MockRideSyncDao standardDao = new MockRideSyncDao();
+            standardDao.Drivers[1] = new Driver(1, "D1", "L1", 1, "OnTrip");
+            standardDao.Drivers[2] = new Driver(2, "D2", "L2", 2, "Online");
+            standardDao.Drivers[3] = new Driver(3, "D3", "L3", 3, "Online");
+            standardDao.Drivers[4] = new Driver(4, "D4", "L4", 4, "Online");
+            standardDao.Trips[10] = new Trip(10, 1, 1, DateTime.UtcNow.AddSeconds(-30), DateTime.UtcNow.AddSeconds(-20), "InProgress", null);
+            IRideSyncService standardService = new RideSyncServiceImpl(standardDao);
+
+            // Arrange - Surge (< 3 online drivers)
+            MockRideSyncDao surgeDao = new MockRideSyncDao();
+            surgeDao.Drivers[1] = new Driver(1, "D1", "L1", 1, "OnTrip");
+            surgeDao.Drivers[2] = new Driver(2, "D2", "L2", 2, "Online");
+            surgeDao.Trips[20] = new Trip(20, 1, 1, DateTime.UtcNow.AddSeconds(-30), DateTime.UtcNow.AddSeconds(-20), "InProgress", null);
+            IRideSyncService surgeService = new RideSyncServiceImpl(surgeDao);
+
+            // Act
+            decimal standardFare = standardService.CompleteTrip(10);
+            decimal surgeFare = surgeService.CompleteTrip(20);
+
+            // Assert
+            Assert.That(standardFare, Is.EqualTo(60.00m));
+            Assert.That(surgeFare, Is.EqualTo(90.00m));
+            Assert.That(standardDao.Trips[10].Status, Is.EqualTo("Completed"));
+            Assert.That(surgeDao.Trips[20].Status, Is.EqualTo("Completed"));
         }
     }
 }

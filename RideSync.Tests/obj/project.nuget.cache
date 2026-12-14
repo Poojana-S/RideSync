@@ -1,9 +1,11 @@
 {
   "version": 2,
-  "dgSpecHash": "UU6Smblt2mY=",
+  "dgSpecHash": "pkuudxVvmGI=",
   "success": true,
   "projectFilePath": "D:\\Hexaware Technologies\\Phase II Training\\Incremental Capstone\\RideSync\\RideSync.Tests\\RideSync.Tests.csproj",
   "expectedPackageFiles": [
+    "C:\\Users\\Poojana S\\.nuget\\packages\\coverlet.collector\\10.1.1\\coverlet.collector.10.1.1.nupkg.sha512",
+    "C:\\Users\\Poojana S\\.nuget\\packages\\coverlet.mtp\\10.1.1\\coverlet.mtp.10.1.1.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.applicationinsights\\2.23.0\\microsoft.applicationinsights.2.23.0.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.bcl.cryptography\\11.0.1\\microsoft.bcl.cryptography.11.0.1.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.codecoverage\\18.13.0\\microsoft.codecoverage.18.13.0.nupkg.sha512",
@@ -17,6 +19,7 @@
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.configuration.abstractions\\11.0.1\\microsoft.extensions.configuration.abstractions.11.0.1.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.configuration.fileextensions\\11.0.1\\microsoft.extensions.configuration.fileextensions.11.0.1.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.configuration.json\\11.0.1\\microsoft.extensions.configuration.json.11.0.1.nupkg.sha512",
+    "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.dependencyinjection\\10.0.14\\microsoft.extensions.dependencyinjection.10.0.14.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\10.0.15\\microsoft.extensions.dependencyinjection.abstractions.10.0.15.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.dependencymodel\\8.0.2\\microsoft.extensions.dependencymodel.8.0.2.nupkg.sha512",
     "C:\\Users\\Poojana S\\.nuget\\packages\\microsoft.extensions.fileproviders.abstractions\\11.0.1\\microsoft.extensions.fileproviders.abstractions.11.0.1.nupkg.sha512",

@@ -1,4 +1,3 @@
-using RideSync.Dao;
 using RideSync.Entity;
 using RideSync.Exceptions;
 using RideSync.Service;
@@ -9,76 +8,27 @@ namespace RideSync.Main
     {
         private readonly IRideSyncService _service;
         private readonly IRideSyncAnalytics _analytics;
-        private readonly RideSyncPipeline _pipeline;
-        private readonly RideSyncDaoImpl _dao;
 
         public MainModule()
         {
-            _dao = new RideSyncDaoImpl();
             _service = new RideSyncServiceImpl();
             _analytics = new RideSyncAnalyticsImpl();
-            _pipeline = new RideSyncPipeline(dao: _dao);
         }
 
         public void Run()
-        {
-            _pipeline.Start(simulatedDriverCount: 500, workerCount: 4, simulateTripTraffic: true);
-            bool appRunning = true;
-
-            while (appRunning)
-            {
-                Console.WriteLine("\n===== RideSyncApp =====");
-                Console.WriteLine("1. Live Dashboard");
-                Console.WriteLine("2. Menu");
-                Console.WriteLine("0. Exit");
-
-                Console.Write("Enter your choice: ");
-                string startChoice = Console.ReadLine() ?? string.Empty;
-
-                switch (startChoice)
-                {
-                    case "1":
-                        bool goToMenu = ShowLiveDashboard();
-                        appRunning = goToMenu && RunOperationsMenu();
-                        break;
-
-                    case "2":
-                        appRunning = RunOperationsMenu();
-                        break;
-
-                    case "0":
-                        appRunning = false;
-                        Console.WriteLine("Thank you...");
-                        break;
-
-                    default:
-                        Console.WriteLine("Invalid choice");
-                        break;
-                }
-            }
-
-            _pipeline.StopAsync().GetAwaiter().GetResult();
-        }
-
-        private bool RunOperationsMenu()
         {
             bool running = true;
 
             while (running)
             {
                 Console.WriteLine("\n===== RideSync Console Application =====");
-                Console.WriteLine("1. Register Driver");
-                Console.WriteLine("2. Update Driver Status");
-                Console.WriteLine("3. Request Ride");
-                Console.WriteLine("4. Match Driver");
-                Console.WriteLine("5. Confirm Match");
-                Console.WriteLine("6. Start Trip");
-                Console.WriteLine("7. Complete Trip");
-                Console.WriteLine("8. Cancel Trip");
-                Console.WriteLine("9. Demonstrate Fare Polymorphism");
-                Console.WriteLine("10. Analytics");
-                Console.WriteLine("11. Manually Reassign Trip (Match Rejected)");
-                Console.WriteLine("12. Live Pipeline Dashboard");
+                Console.WriteLine("1. Live Dashboard");
+                Console.WriteLine("2. Manage Rider");
+                Console.WriteLine("3. Manage Driver");
+                Console.WriteLine("4. Manage Vehicle");
+                Console.WriteLine("5. Ride Matching");
+                Console.WriteLine("6. Analytics");
+                Console.WriteLine("7. Fare");
                 Console.WriteLine("0. Exit");
 
                 Console.Write("Enter your choice: ");
@@ -89,60 +39,37 @@ namespace RideSync.Main
                     switch (choice)
                     {
                         case "1":
-                            RegisterDriver();
+                            DisplayLiveDashboard();
                             break;
 
                         case "2":
-                            UpdateDriverStatus();
+                            RunManageRiderMenu();
                             break;
 
                         case "3":
-                            RequestRide();
+                            RunManageDriverMenu();
                             break;
 
                         case "4":
-                            MatchDriver();
+                            RunManageVehicleMenu();
                             break;
 
                         case "5":
-                            ConfirmMatch();
+                            RunCoreModuleMenu();
                             break;
 
                         case "6":
-                            StartTrip();
-                            break;
-
-                        case "7":
-                            CompleteTrip();
-                            break;
-
-                        case "8":
-                            CancelTrip();
-                            break;
-
-                        case "9":
-                            DemonstrateFarePolymorphism();
-                            break;
-
-                        case "10":
                             RunAnalyticsMenu();
                             break;
 
-                        case "11":
-                            ManuallyReassignTrip();
-                            break;
-
-                        case "12":
-                            if (!ShowLiveDashboard())
-                            {
-                                return false;
-                            }
+                        case "7":
+                            DemonstrateFarePolymorphism();
                             break;
 
                         case "0":
                             running = false;
                             Console.WriteLine("Thank you...");
-                            return false;
+                            break;
 
                         default:
                             Console.WriteLine("Invalid choice");
@@ -162,106 +89,70 @@ namespace RideSync.Main
                     Console.WriteLine($"Error: {ex.Message}");
                 }
             }
-
-            return false;
         }
 
-        private bool ShowLiveDashboard()
+        // MANAGE DRIVER MENU
+
+        private void RunManageDriverMenu()
         {
-            while (true)
+            bool running = true;
+
+            while (running)
             {
-                Dictionary<int, int> supply = _pipeline.ComputeZoneSupplyAsync().GetAwaiter().GetResult();
-                Dictionary<int, int> pending = _pipeline.ComputePendingRequestsByZoneAsync().GetAwaiter().GetResult();
-                List<Trip> recentTrips = _pipeline.GetRecentTrips(5);
+                Console.WriteLine("\n===== Manage Driver =====");
+                Console.WriteLine("1. Register Driver");
+                Console.WriteLine("2. Update Driver Status");
+                Console.WriteLine("3. Delete Driver");
+                Console.WriteLine("4. Get Driver By ID");
+                Console.WriteLine("5. Get All Drivers");
+                Console.WriteLine("0. Back to Main Menu");
 
-                if (!Console.IsOutputRedirected)
-                {
-                    Console.Clear();
-                }
+                Console.Write("Enter your choice: ");
+                string choice = Console.ReadLine() ?? string.Empty;
 
-                Console.WriteLine("===== RideSync Live Dispatch Dashboard =====");
-                Console.WriteLine($"Updated: {DateTime.Now:HH:mm:ss} | Matches Completed: {_pipeline.MatchesCompleted} | Avg Match Latency: {_pipeline.AverageMatchLatencyMs:F2} ms");
-                Console.WriteLine("\n--- Zone Supply & Pending Requests ---");
-                Console.WriteLine("Zone ID\tZone Name\t\tBounds (Lat / Lng)\t\tOnline Supply\tPending Requests");
-                foreach (Zone zone in _pipeline.Zones)
+                try
                 {
-                    int zoneSupply = supply.TryGetValue(zone.ZoneId, out int s) ? s : 0;
-                    int zonePending = pending.TryGetValue(zone.ZoneId, out int p) ? p : 0;
-                    string bounds = $"[{zone.MinLatitude:F2}-{zone.MaxLatitude:F2}, {zone.MinLongitude:F2}-{zone.MaxLongitude:F2}]";
-                    Console.WriteLine($"{zone.ZoneId}\t{zone.ZoneName,-20}\t{bounds,-28}\t{zoneSupply}\t\t{zonePending}");
-                }
-
-                Console.WriteLine("\n--- 5 Most Recently Requested Trips ---");
-                if (recentTrips.Count == 0)
-                {
-                    Console.WriteLine("No trips requested yet.");
-                }
-                else
-                {
-                    Console.WriteLine("Trip ID\tRider\tDriver\tStatus\t\tElapsed Wait");
-                    foreach (Trip trip in recentTrips)
+                    switch (choice)
                     {
-                        TimeSpan waitTime = (trip.MatchedAt ?? DateTime.UtcNow) - trip.RequestedAt;
-                        string driverDisplay = trip.DriverId.HasValue ? trip.DriverId.Value.ToString() : "-";
-                        Console.WriteLine($"{trip.TripId}\t{trip.RiderId}\t{driverDisplay}\t{trip.Status,-12}\t{waitTime.TotalSeconds:F2}s");
+                        case "1":
+                            RegisterDriver();
+                            break;
+
+                        case "2":
+                            UpdateDriverStatus();
+                            break;
+
+                        case "3":
+                            DeleteDriver();
+                            break;
+
+                        case "4":
+                            GetDriverById();
+                            break;
+
+                        case "5":
+                            DisplayDrivers();
+                            break;
+
+                        case "0":
+                            running = false;
+                            break;
+
+                        default:
+                            Console.WriteLine("Invalid choice");
+                            break;
                     }
                 }
-
-                Console.WriteLine("\nPress [M] for Menu or [Q] to Quit...");
-
-                if (Console.IsInputRedirected)
+                catch (DriverNotFoundException ex)
                 {
-                    return true;
+                    Console.WriteLine($"Driver Error: {ex.Message}");
                 }
-
-                DateTime waitUntil = DateTime.UtcNow.AddSeconds(2);
-                while (DateTime.UtcNow < waitUntil)
+                catch (Exception ex)
                 {
-                    if (Console.KeyAvailable)
-                    {
-                        ConsoleKeyInfo key = Console.ReadKey(intercept: true);
-                        if (key.Key == ConsoleKey.Q)
-                        {
-                            Console.WriteLine("Thank you...");
-                            return false;
-                        }
-                        return true;
-                    }
-                    Thread.Sleep(100);
+                    Console.WriteLine($"Driver Error: {ex.Message}");
                 }
             }
         }
-
-        private void ManuallyReassignTrip()
-        {
-            Console.WriteLine("\n--- Manually Reassign Trip (Match Rejected) ---");
-            Console.WriteLine("1. Reassign Live Pipeline Trip");
-            Console.WriteLine("2. Reassign Database Trip");
-            Console.Write("Select target: ");
-            string mode = Console.ReadLine() ?? string.Empty;
-
-            Console.Write("Enter trip ID: ");
-            int tripId = ReadInt();
-
-            if (mode == "2")
-            {
-                Console.Write("Enter new driver ID: ");
-                int newDriverId = ReadInt();
-                _dao.ReassignTrip(tripId, newDriverId);
-                Console.WriteLine($"Database trip {tripId} reassigned to Driver {newDriverId}.");
-                return;
-            }
-
-            Console.Write("Enter new driver ID (or 0 for nearest available driver): ");
-            int preferredDriverId = ReadInt();
-            int assignedDriverId = _pipeline
-                .ReassignTripAsync(tripId, preferredDriverId == 0 ? (int?)null : preferredDriverId)
-                .GetAwaiter()
-                .GetResult();
-            Console.WriteLine($"Trip {tripId} reassigned successfully to Driver {assignedDriverId}.");
-        }
-
-        // CORE FUNCTIONALITIES
 
         private void RegisterDriver()
         {
@@ -290,10 +181,23 @@ namespace RideSync.Main
         {
             Console.WriteLine("\n--- Update Driver Status ---");
 
-            Console.Write("Enter driver ID: ");
+            if (!DisplayDrivers())
+            {
+                return;
+            }
+
+            Console.Write("\nEnter driver ID: ");
             int driverId = ReadInt();
 
-            Console.Write("Enter status (Online / Offline / OnTrip): ");
+            Driver driver = _service.GetDriverById(driverId);
+            Console.WriteLine("\n--- Current Driver Details ---");
+            Console.WriteLine($"Driver ID : {driver.DriverId}");
+            Console.WriteLine($"First Name: {driver.FirstName}");
+            Console.WriteLine($"Last Name : {driver.LastName}");
+            Console.WriteLine($"Vehicle ID: {(driver.VehicleId.HasValue ? driver.VehicleId.Value.ToString() : "N/A")}");
+            Console.WriteLine($"Status    : {driver.Status}");
+
+            Console.Write("\nEnter new status (Online / Offline / OnTrip): ");
             string status = Console.ReadLine() ?? string.Empty;
 
             _service.UpdateDriverStatus(driverId, status);
@@ -301,28 +205,519 @@ namespace RideSync.Main
             Console.WriteLine("Driver status updated successfully.");
         }
 
-        private void RequestRide()
+        private void DeleteDriver()
         {
-            Console.WriteLine("\n--- Request Ride ---");
-            Console.WriteLine("Active Zone Coordinates:");
-            foreach (Zone zone in _pipeline.Zones)
+            Console.WriteLine("\n--- Delete Driver ---");
+
+            if (!DisplayDrivers())
             {
-                Console.WriteLine($"  {zone.ZoneName}: Lat {zone.MinLatitude:F2}..{zone.MaxLatitude:F2}, Lng {zone.MinLongitude:F2}..{zone.MaxLongitude:F2}");
+                return;
             }
+
+            Console.Write("\nEnter driver ID: ");
+            int driverId = ReadInt();
+
+            _service.DeleteDriver(driverId);
+
+            Console.WriteLine("Driver deleted successfully.");
+        }
+
+        private void GetDriverById()
+        {
+            Console.WriteLine("\n--- Get Driver By ID ---");
+
+            Console.Write("Enter driver ID: ");
+            int driverId = ReadInt();
+
+            Driver driver = _service.GetDriverById(driverId);
+            Console.WriteLine("\n--- Driver Details ---");
+            Console.WriteLine($"Driver ID : {driver.DriverId}");
+            Console.WriteLine($"First Name: {driver.FirstName}");
+            Console.WriteLine($"Last Name : {driver.LastName}");
+            Console.WriteLine($"Vehicle ID: {(driver.VehicleId.HasValue ? driver.VehicleId.Value.ToString() : "N/A")}");
+            Console.WriteLine($"Status    : {driver.Status}");
+        }
+
+        // MANAGE RIDER MENU
+
+        private void RunManageRiderMenu()
+        {
+            bool running = true;
+
+            while (running)
+            {
+                Console.WriteLine("\n===== Manage Rider =====");
+                Console.WriteLine("1. Create Rider");
+                Console.WriteLine("2. Update Rider");
+                Console.WriteLine("3. Delete Rider");
+                Console.WriteLine("4. Get Rider By ID");
+                Console.WriteLine("5. Get All Riders");
+                Console.WriteLine("0. Back to Main Menu");
+
+                Console.Write("Enter your choice: ");
+                string choice = Console.ReadLine() ?? string.Empty;
+
+                try
+                {
+                    switch (choice)
+                    {
+                        case "1":
+                            CreateRider();
+                            break;
+
+                        case "2":
+                            UpdateRider();
+                            break;
+
+                        case "3":
+                            DeleteRider();
+                            break;
+
+                        case "4":
+                            GetRiderById();
+                            break;
+
+                        case "5":
+                            DisplayRiders();
+                            break;
+
+                        case "0":
+                            running = false;
+                            break;
+
+                        default:
+                            Console.WriteLine("Invalid choice");
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Rider Error: {ex.Message}");
+                }
+            }
+        }
+
+        private void CreateRider()
+        {
+            Console.WriteLine("\n--- Create Rider ---");
+
+            Rider rider = new Rider();
+
+            Console.Write("Enter first name: ");
+            rider.FirstName = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter last name: ");
+            rider.LastName = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter phone: ");
+            rider.Phone = Console.ReadLine() ?? string.Empty;
+
+            int riderId = _service.CreateRider(rider);
+
+            Console.WriteLine("Rider created successfully.");
+            Console.WriteLine("Generated Rider ID: " + riderId);
+        }
+
+        private void UpdateRider()
+        {
+            Console.WriteLine("\n--- Update Rider ---");
+
+            if (!DisplayRiders())
+            {
+                return;
+            }
+
+            Console.Write("\nEnter rider ID: ");
+            int riderId = ReadInt();
+
+            Rider existing = _service.GetRiderById(riderId);
+            Console.WriteLine("\n--- Current Rider Details ---");
+            Console.WriteLine($"Rider ID  : {existing.RiderId}");
+            Console.WriteLine($"First Name: {existing.FirstName}");
+            Console.WriteLine($"Last Name : {existing.LastName}");
+            Console.WriteLine($"Phone     : {existing.Phone}");
+
+            Rider updated = new Rider { RiderId = riderId };
+
+            Console.Write("\nEnter new first name: ");
+            updated.FirstName = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter new last name: ");
+            updated.LastName = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter new phone: ");
+            updated.Phone = Console.ReadLine() ?? string.Empty;
+
+            _service.UpdateRider(updated);
+
+            Console.WriteLine("Rider updated successfully.");
+        }
+
+        private void DeleteRider()
+        {
+            Console.WriteLine("\n--- Delete Rider ---");
+
+            if (!DisplayRiders())
+            {
+                return;
+            }
+
+            Console.Write("\nEnter rider ID: ");
+            int riderId = ReadInt();
+
+            _service.DeleteRider(riderId);
+
+            Console.WriteLine("Rider deleted successfully.");
+        }
+
+        private void GetRiderById()
+        {
+            Console.WriteLine("\n--- Get Rider By ID ---");
 
             Console.Write("Enter rider ID: ");
             int riderId = ReadInt();
 
-            Console.Write("Enter pickup latitude: ");
-            decimal latitude = ReadDecimal();
+            Rider rider = _service.GetRiderById(riderId);
+            Console.WriteLine("\n--- Rider Details ---");
+            Console.WriteLine($"Rider ID  : {rider.RiderId}");
+            Console.WriteLine($"First Name: {rider.FirstName}");
+            Console.WriteLine($"Last Name : {rider.LastName}");
+            Console.WriteLine($"Phone     : {rider.Phone}");
+        }
 
-            Console.Write("Enter pickup longitude: ");
-            decimal longitude = ReadDecimal();
+        // MANAGE VEHICLE MENU
+
+        private void RunManageVehicleMenu()
+        {
+            bool running = true;
+
+            while (running)
+            {
+                Console.WriteLine("\n===== Manage Vehicle =====");
+                Console.WriteLine("1. Create Vehicle");
+                Console.WriteLine("2. Update Vehicle");
+                Console.WriteLine("3. Delete Vehicle");
+                Console.WriteLine("4. Get Vehicle By ID");
+                Console.WriteLine("5. Get All Vehicles");
+                Console.WriteLine("0. Back to Main Menu");
+
+                Console.Write("Enter your choice: ");
+                string choice = Console.ReadLine() ?? string.Empty;
+
+                try
+                {
+                    switch (choice)
+                    {
+                        case "1":
+                            CreateVehicle();
+                            break;
+
+                        case "2":
+                            UpdateVehicle();
+                            break;
+
+                        case "3":
+                            DeleteVehicle();
+                            break;
+
+                        case "4":
+                            GetVehicleById();
+                            break;
+
+                        case "5":
+                            DisplayVehicles();
+                            break;
+
+                        case "0":
+                            running = false;
+                            break;
+
+                        default:
+                            Console.WriteLine("Invalid choice");
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Vehicle Error: {ex.Message}");
+                }
+            }
+        }
+
+        private void CreateVehicle()
+        {
+            Console.WriteLine("\n--- Create Vehicle ---");
+
+            Vehicle vehicle = new Vehicle();
+
+            Console.Write("Enter plate number: ");
+            vehicle.PlateNumber = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter model: ");
+            vehicle.Model = Console.ReadLine() ?? string.Empty;
+
+            int vehicleId = _service.CreateVehicle(vehicle);
+
+            Console.WriteLine("Vehicle created successfully.");
+            Console.WriteLine("Generated Vehicle ID: " + vehicleId);
+        }
+
+        private void UpdateVehicle()
+        {
+            Console.WriteLine("\n--- Update Vehicle ---");
+
+            if (!DisplayVehicles())
+            {
+                return;
+            }
+
+            Console.Write("\nEnter vehicle ID: ");
+            int vehicleId = ReadInt();
+
+            Vehicle existing = _service.GetVehicleById(vehicleId);
+            Console.WriteLine("\n--- Current Vehicle Details ---");
+            Console.WriteLine($"Vehicle ID  : {existing.VehicleId}");
+            Console.WriteLine($"Plate Number: {existing.PlateNumber}");
+            Console.WriteLine($"Model       : {existing.Model}");
+
+            Vehicle updated = new Vehicle { VehicleId = vehicleId };
+
+            Console.Write("\nEnter new plate number: ");
+            updated.PlateNumber = Console.ReadLine() ?? string.Empty;
+
+            Console.Write("Enter new model: ");
+            updated.Model = Console.ReadLine() ?? string.Empty;
+
+            _service.UpdateVehicle(updated);
+
+            Console.WriteLine("Vehicle updated successfully.");
+        }
+
+        private void DeleteVehicle()
+        {
+            Console.WriteLine("\n--- Delete Vehicle ---");
+
+            if (!DisplayVehicles())
+            {
+                return;
+            }
+
+            Console.Write("\nEnter vehicle ID: ");
+            int vehicleId = ReadInt();
+
+            _service.DeleteVehicle(vehicleId);
+
+            Console.WriteLine("Vehicle deleted successfully.");
+        }
+
+        private void GetVehicleById()
+        {
+            Console.WriteLine("\n--- Get Vehicle By ID ---");
+
+            Console.Write("Enter vehicle ID: ");
+            int vehicleId = ReadInt();
+
+            Vehicle vehicle = _service.GetVehicleById(vehicleId);
+            Console.WriteLine("\n--- Vehicle Details ---");
+            Console.WriteLine($"Vehicle ID  : {vehicle.VehicleId}");
+            Console.WriteLine($"Plate Number: {vehicle.PlateNumber}");
+            Console.WriteLine($"Model       : {vehicle.Model}");
+        }
+
+        // LIVE DASHBOARD
+
+        private void DisplayLiveDashboard()
+        {
+            DisplayLiveDashboardAsync().GetAwaiter().GetResult();
+        }
+
+        private async Task DisplayLiveDashboardAsync()
+        {
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+
+            Task keyWatcher = Console.IsInputRedirected
+                ? Task.CompletedTask
+                : WatchForExitKeyAsync(cts);
+
+            try
+            {
+                do
+                {
+                    Task<List<Rider>> requestedRidersTask = _service.GetRequestedRidersAsync();
+                    Task<List<Driver>> onlineDriversTask = _service.GetOnlineDriversAsync();
+
+                    await Task.WhenAll(requestedRidersTask, onlineDriversTask);
+
+                    List<Rider> requestedRiders = await requestedRidersTask;
+                    List<Driver> onlineDrivers = await onlineDriversTask;
+
+                    try
+                    {
+                        Console.Clear();
+                    }
+                    catch (IOException)
+                    {
+                        // Ignore when console output is redirected.
+                    }
+
+                    Console.WriteLine($"--- Live Dashboard (Last Updated: {DateTime.Now:HH:mm:ss}) ---");
+
+                    Console.WriteLine("\n[Riders Who Requested a Ride]");
+                    PrintRidersTable(requestedRiders, "No requested riders.");
+
+                    Console.WriteLine("\n[Online Drivers]");
+                    PrintDriversTable(onlineDrivers, "No online drivers.");
+
+                    if (Console.IsInputRedirected)
+                    {
+                        break;
+                    }
+
+                    Console.WriteLine("\nAuto-refreshing every 3 seconds. Press any key to return to Main Menu...");
+                }
+                while (await timer.WaitForNextTickAsync(cts.Token));
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when user presses a key to exit the dashboard.
+            }
+            finally
+            {
+                cts.Cancel();
+                await keyWatcher;
+            }
+        }
+
+        private static async Task WatchForExitKeyAsync(CancellationTokenSource cts)
+        {
+            try
+            {
+                while (!cts.Token.IsCancellationRequested)
+                {
+                    if (Console.KeyAvailable)
+                    {
+                        Console.ReadKey(intercept: true);
+                        cts.Cancel();
+                        break;
+                    }
+
+                    await Task.Delay(100, cts.Token);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Dashboard stopped before a key was pressed.
+            }
+        }
+
+        private static readonly (string Name, decimal Latitude, decimal Longitude)[] PresetPickupLocations =
+        {
+            ("Zone 1 - Central Station", 11.0100m, 76.0100m),
+            ("Zone 2 - City Mall", 11.0300m, 76.0300m),
+            ("Zone 3 - Tech Park", 11.0500m, 76.0500m),
+            ("Zone 4 - Airport Road", 11.0700m, 76.0700m),
+            ("Zone 5 - University Gate", 11.0900m, 76.0900m)
+        };
+
+        private void RequestRide()
+        {
+            Console.WriteLine("\n--- Request Ride ---");
+
+            Console.Write("Enter rider ID: ");
+            int riderId = ReadInt();
+
+            (decimal latitude, decimal longitude) = ReadPickupLocation();
 
             int tripId = _service.RequestRide(riderId, latitude, longitude);
 
             Console.WriteLine("Ride requested successfully.");
             Console.WriteLine("Generated Trip ID: " + tripId);
+
+            List<Driver> availableDrivers = _service.GetAvailableDriversInRegion(latitude, longitude);
+            Console.WriteLine("\n--- Available Drivers In This Region ---");
+            PrintDriversTable(availableDrivers, "No available drivers found in this region.");
+            if (availableDrivers.Count == 0)
+            {
+                return;
+            }
+
+            int selectedDriverId;
+            while (true)
+            {
+                Console.Write("\nEnter driver ID from the available list (or 0 to skip): ");
+                selectedDriverId = ReadInt();
+                if (selectedDriverId == 0)
+                {
+                    Console.WriteLine($"Trip {tripId} remains in Requested status.");
+                    return;
+                }
+
+                if (availableDrivers.Any(d => d.DriverId == selectedDriverId))
+                {
+                    break;
+                }
+
+                Console.WriteLine("Selected driver ID is not in the available drivers list. Please try again.");
+            }
+
+            _service.MatchDriver(tripId, selectedDriverId);
+            Console.WriteLine($"Driver {selectedDriverId} matched to Trip {tripId}.");
+
+            Console.Write($"Confirm match for Trip {tripId} with Driver {selectedDriverId}? (Y/N): ");
+            string confirmInput = (Console.ReadLine() ?? string.Empty).Trim();
+            if (string.Equals(confirmInput, "Y", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(confirmInput, "Yes", StringComparison.OrdinalIgnoreCase))
+            {
+                _service.ConfirmMatch(tripId, selectedDriverId);
+                Console.WriteLine("Match confirmed successfully.");
+
+                _service.StartTrip(tripId);
+                Console.WriteLine($"Trip {tripId} started automatically with Driver {selectedDriverId}.");
+            }
+            else
+            {
+                _service.CancelTrip(tripId, "Match not confirmed by user");
+                Console.WriteLine("Match not confirmed. Trip cancelled and driver released.");
+            }
+        }
+
+        private (decimal Latitude, decimal Longitude) ReadPickupLocation()
+        {
+            Console.WriteLine("\nSelect pickup location:");
+            for (int i = 0; i < PresetPickupLocations.Length; i++)
+            {
+                var location = PresetPickupLocations[i];
+                Console.WriteLine($"{i + 1}. {location.Name} ({location.Latitude:F4}, {location.Longitude:F4})");
+            }
+            int customOption = PresetPickupLocations.Length + 1;
+            Console.WriteLine($"{customOption}. Enter custom latitude & longitude");
+
+            while (true)
+            {
+                Console.Write($"Enter choice (1-{customOption}): ");
+                int choice = ReadInt();
+
+                if (choice >= 1 && choice <= PresetPickupLocations.Length)
+                {
+                    var selected = PresetPickupLocations[choice - 1];
+                    Console.WriteLine($"Selected: {selected.Name}");
+                    return (selected.Latitude, selected.Longitude);
+                }
+
+                if (choice == customOption)
+                {
+                    Console.Write("Enter pickup latitude (-90 to 90): ");
+                    decimal latitude = ReadDecimal();
+
+                    Console.Write("Enter pickup longitude (-180 to 180): ");
+                    decimal longitude = ReadDecimal();
+
+                    return (latitude, longitude);
+                }
+
+                Console.WriteLine("Invalid location choice. Please try again.");
+            }
         }
 
         private void MatchDriver()
@@ -351,6 +746,10 @@ namespace RideSync.Main
             _service.ConfirmMatch(tripId, driverId);
 
             Console.WriteLine("Match confirmed successfully.");
+
+            _service.StartTrip(tripId);
+
+            Console.WriteLine("Trip started automatically.");
         }
 
         private void StartTrip()
@@ -372,12 +771,10 @@ namespace RideSync.Main
             Console.Write("Enter trip ID: ");
             int tripId = ReadInt();
 
-            Console.Write("Enter final fare: ");
-            decimal fare = ReadDecimal();
-
-            _service.CompleteTrip(tripId, fare);
+            decimal fare = _service.CompleteTrip(tripId);
 
             Console.WriteLine("Trip completed successfully.");
+            Console.WriteLine($"Calculated Fare: {fare:F2}");
         }
 
         private void CancelTrip()
@@ -437,8 +834,183 @@ namespace RideSync.Main
 
                 Console.WriteLine(
                     $"{fareItem.Trip.TripId}\t" +
-                    $"{fareItem.BaseFare:C}\t\t" +
-                    $"{finalFare:C}");
+                    $"{fareItem.BaseFare:F2}\t\t" +
+                    $"{finalFare:F2}");
+            }
+        }
+
+        // CORE MODULE MENU
+
+        private void RunCoreModuleMenu()
+        {
+            bool running = true;
+
+            while (running)
+            {
+                Console.WriteLine("\n===== Core Module =====");
+                Console.WriteLine("1. Request Ride");
+                Console.WriteLine("2. Match Driver");
+                Console.WriteLine("3. Confirm Match");
+                Console.WriteLine("4. Start Trip");
+                Console.WriteLine("5. Complete Trip");
+                Console.WriteLine("6. Cancel Trip");
+                Console.WriteLine("7. Display Trips");
+                Console.WriteLine("0. Back to Main Menu");
+
+                Console.Write("Enter your choice: ");
+                string choice = Console.ReadLine() ?? string.Empty;
+
+                try
+                {
+                    switch (choice)
+                    {
+                        case "1":
+                            RequestRide();
+                            break;
+
+                        case "2":
+                            MatchDriver();
+                            break;
+
+                        case "3":
+                            ConfirmMatch();
+                            break;
+
+                        case "4":
+                            StartTrip();
+                            break;
+
+                        case "5":
+                            CompleteTrip();
+                            break;
+
+                        case "6":
+                            CancelTrip();
+                            break;
+
+                        case "7":
+                            DisplayTrips();
+                            break;
+
+                        case "0":
+                            running = false;
+                            break;
+
+                        default:
+                            Console.WriteLine("Invalid choice");
+                            break;
+                    }
+                }
+                catch (DriverNotFoundException ex)
+                {
+                    Console.WriteLine($"Driver Error: {ex.Message}");
+                }
+                catch (NoDriversAvailableException ex)
+                {
+                    Console.WriteLine($"Matching Error: {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error: {ex.Message}");
+                }
+            }
+        }
+
+        // DISPLAY HELPERS
+
+        private bool DisplayRiders()
+        {
+            Console.WriteLine("\n--- Riders ---");
+
+            List<Rider> riders = _service.GetAllRiders();
+            PrintRidersTable(riders, "No riders found.");
+            return riders.Count > 0;
+        }
+
+        private bool DisplayDrivers()
+        {
+            Console.WriteLine("\n--- Drivers ---");
+
+            List<Driver> drivers = _service.GetAllDrivers();
+            PrintDriversTable(drivers, "No drivers found.");
+            return drivers.Count > 0;
+        }
+
+        private bool DisplayVehicles()
+        {
+            Console.WriteLine("\n--- Vehicles ---");
+
+            List<Vehicle> vehicles = _service.GetAllVehicles();
+            PrintVehiclesTable(vehicles, "No vehicles found.");
+            return vehicles.Count > 0;
+        }
+
+        private static void PrintRidersTable(List<Rider> riders, string emptyMessage)
+        {
+            if (riders.Count == 0)
+            {
+                Console.WriteLine(emptyMessage);
+                return;
+            }
+
+            Console.WriteLine("\nRider ID\tFirst Name\tLast Name\tPhone");
+            foreach (Rider rider in riders)
+            {
+                Console.WriteLine($"{rider.RiderId}\t\t{rider.FirstName}\t\t{rider.LastName}\t\t{rider.Phone}");
+            }
+        }
+
+        private static void PrintDriversTable(List<Driver> drivers, string emptyMessage)
+        {
+            if (drivers.Count == 0)
+            {
+                Console.WriteLine(emptyMessage);
+                return;
+            }
+
+            Console.WriteLine("\nDriver ID\tFirst Name\tLast Name\tVehicle ID\tStatus");
+            foreach (Driver driver in drivers)
+            {
+                string vehicleDisplay = driver.VehicleId.HasValue ? driver.VehicleId.Value.ToString() : "N/A";
+                Console.WriteLine($"{driver.DriverId}\t\t{driver.FirstName}\t\t{driver.LastName}\t\t{vehicleDisplay}\t\t{driver.Status}");
+            }
+        }
+
+        private static void PrintVehiclesTable(List<Vehicle> vehicles, string emptyMessage)
+        {
+            if (vehicles.Count == 0)
+            {
+                Console.WriteLine(emptyMessage);
+                return;
+            }
+
+            Console.WriteLine("\nVehicle ID\tPlate Number\tModel");
+            foreach (Vehicle vehicle in vehicles)
+            {
+                Console.WriteLine($"{vehicle.VehicleId}\t\t{vehicle.PlateNumber}\t{vehicle.Model}");
+            }
+        }
+
+        private void DisplayTrips()
+        {
+            Console.WriteLine("\n--- Trips ---");
+
+            List<Trip> trips = _service.GetAllTrips();
+            if (trips.Count == 0)
+            {
+                Console.WriteLine("No trips found.");
+                return;
+            }
+
+            Console.WriteLine("\nTrip ID\tRider ID\tDriver ID\tStatus\t\tFare\t\tRequested At\t\tMatched At");
+            foreach (Trip trip in trips)
+            {
+                string driverDisplay = trip.DriverId.HasValue ? trip.DriverId.Value.ToString() : "-";
+                string fareDisplay = trip.Fare.HasValue ? $"{trip.Fare.Value:F2}" : "-";
+                string matchedDisplay = trip.MatchedAt.HasValue ? $"{trip.MatchedAt.Value:yyyy-MM-dd HH:mm:ss}" : "-";
+                Console.WriteLine(
+                    $"{trip.TripId}\t{trip.RiderId}\t\t{driverDisplay}\t\t{trip.Status,-12}\t{fareDisplay,-12}\t" +
+                    $"{trip.RequestedAt:yyyy-MM-dd HH:mm:ss}\t{matchedDisplay}");
             }
         }
 
@@ -588,7 +1160,7 @@ namespace RideSync.Main
                             break;
 
                         case "2":
-                            GetTripCountByZone(trips, zoneLookup);
+                            GetTripCountByZone(zones, trips, zoneLookup);
                             break;
 
                         case "3":
@@ -648,26 +1220,50 @@ namespace RideSync.Main
         // ANALYTICS 2: TRIP COUNT BY ZONE
 
         private void GetTripCountByZone(
+            List<Zone> zones,
             List<Trip> trips,
             Func<Trip, Zone> zoneLookup)
         {
             Console.WriteLine("\n--- Get Trip Count By Zone ---");
 
-            Dictionary<int, int> zoneTripCounts =
-                _analytics.GetTripCountByZone(trips, zoneLookup);
-
-            if (zoneTripCounts.Count == 0)
+            if (!PrintZonesTable(zones))
             {
-                Console.WriteLine("No trips found in the available zones.");
                 return;
             }
 
-            Console.WriteLine("\nZone ID\tTrip Count");
+            Console.Write("\nEnter zone ID (or 0 for all): ");
+            int zoneId = ReadInt();
 
-            foreach (KeyValuePair<int, int> item in zoneTripCounts)
+            Dictionary<int, int> zoneTripCounts =
+                _analytics.GetTripCountByZone(trips, zoneLookup);
+
+            if (zoneId == 0)
             {
-                Console.WriteLine($"{item.Key}\t{item.Value}");
+                if (zoneTripCounts.Count == 0)
+                {
+                    Console.WriteLine("No trips found in the available zones.");
+                    return;
+                }
+
+                Console.WriteLine("\nZone ID\tZone Name\tTrip Count");
+                foreach (Zone zone in zones)
+                {
+                    int count = zoneTripCounts.TryGetValue(zone.ZoneId, out int value) ? value : 0;
+                    Console.WriteLine($"{zone.ZoneId}\t{zone.ZoneName}\t\t{count}");
+                }
+                return;
             }
+
+            Zone? selectedZone = zones.FirstOrDefault(z => z.ZoneId == zoneId);
+            if (selectedZone == null)
+            {
+                Console.WriteLine($"Zone {zoneId} not found.");
+                return;
+            }
+
+            int tripCount = zoneTripCounts.TryGetValue(selectedZone.ZoneId, out int c) ? c : 0;
+            Console.WriteLine("\nZone ID\tZone Name\tTrip Count");
+            Console.WriteLine($"{selectedZone.ZoneId}\t{selectedZone.ZoneName}\t\t{tripCount}");
         }
 
         // ANALYTICS 3: STALE DRIVERS
@@ -711,30 +1307,106 @@ namespace RideSync.Main
             List<Driver> drivers,
             Func<int, (decimal Latitude, decimal Longitude)?> lastLocation)
         {
-            Console.WriteLine("\n--- Get Low Supply Zones ---");
+            const int lowSupplyThreshold = 5;
 
-            Console.Write("Enter number of zones to display: ");
-            int topN = ReadInt();
+            Console.WriteLine("\n--- Get Low Supply Zones (< 5 Online Drivers) ---");
 
-            List<Zone> lowSupplyZones =
+            if (!PrintZonesTable(zones))
+            {
+                return;
+            }
+
+            Console.Write("\nEnter zone ID (or 0 for all low supply zones): ");
+            int zoneId = ReadInt();
+
+            List<Zone> orderedZones =
                 _analytics.GetLowSupplyZones(
                     zones,
                     drivers,
                     lastLocation,
-                    topN);
+                    zones.Count);
 
-            if (lowSupplyZones.Count == 0)
+            if (zoneId == 0)
             {
-                Console.WriteLine("No zones found.");
+                var lowSupplyZones = orderedZones
+                    .Select(zone => new
+                    {
+                        Zone = zone,
+                        OnlineDrivers = CountOnlineDriversInZone(zone, drivers, lastLocation)
+                    })
+                    .Where(item => item.OnlineDrivers < lowSupplyThreshold)
+                    .ToList();
+
+                if (lowSupplyZones.Count == 0)
+                {
+                    Console.WriteLine("No low supply zones found (all zones have 5 or more online drivers).");
+                    return;
+                }
+
+                Console.WriteLine("\nZone ID\tZone Name\tOnline Drivers\tStatus");
+                foreach (var item in lowSupplyZones)
+                {
+                    Console.WriteLine($"{item.Zone.ZoneId}\t{item.Zone.ZoneName}\t\t{item.OnlineDrivers}\t\tLow Supply (< {lowSupplyThreshold} drivers)");
+                }
                 return;
             }
 
-            Console.WriteLine("\nZone ID\tZone Name");
-
-            foreach (Zone zone in lowSupplyZones)
+            Zone? selectedZone = zones.FirstOrDefault(z => z.ZoneId == zoneId);
+            if (selectedZone == null)
             {
-                Console.WriteLine($"{zone.ZoneId}\t{zone.ZoneName}");
+                Console.WriteLine($"Zone {zoneId} not found.");
+                return;
             }
+
+            int onlineCount = CountOnlineDriversInZone(selectedZone, drivers, lastLocation);
+            string status = onlineCount < lowSupplyThreshold
+                ? $"Low Supply (< {lowSupplyThreshold} drivers)"
+                : $"Normal Supply (>= {lowSupplyThreshold} drivers)";
+
+            Console.WriteLine("\nZone ID\tZone Name\tOnline Drivers\tStatus");
+            Console.WriteLine($"{selectedZone.ZoneId}\t{selectedZone.ZoneName}\t\t{onlineCount}\t\t{status}");
+        }
+
+        private static int CountOnlineDriversInZone(
+            Zone zone,
+            List<Driver> drivers,
+            Func<int, (decimal Latitude, decimal Longitude)?> lastLocation)
+        {
+            int count = 0;
+            foreach (Driver driver in drivers)
+            {
+                if (driver == null ||
+                    !string.Equals(driver.Status, "Online", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var location = lastLocation(driver.DriverId);
+                if (location.HasValue &&
+                    zone.ContainsLocation(location.Value.Latitude, location.Value.Longitude))
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private static bool PrintZonesTable(List<Zone> zones)
+        {
+            if (zones.Count == 0)
+            {
+                Console.WriteLine("No zones available.");
+                return false;
+            }
+
+            Console.WriteLine("\nAvailable Zones:");
+            Console.WriteLine("Zone ID\tZone Name\tLat Range\tLng Range");
+            foreach (Zone zone in zones)
+            {
+                Console.WriteLine(
+                    $"{zone.ZoneId}\t{zone.ZoneName}\t\t{zone.MinLatitude} to {zone.MaxLatitude}\t{zone.MinLongitude} to {zone.MaxLongitude}");
+            }
+            return true;
         }
 
         // INPUT METHODS
